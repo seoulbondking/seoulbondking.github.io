@@ -315,11 +315,13 @@
         <button data-oil="base">기저효과</button>
       </div>
       <div id="ccrTabs" class="mode" style="display:none">
-        <button data-ccr="gap" class="active">소득·소비·저축</button>
+        <button data-ccr="sum" class="active">요약</button>
+        <button data-ccr="gap">소득·소비·저축</button>
         <button data-ccr="real">실질소비 품목</button>
-        <button data-ccr="credit">신용 증가</button>
-        <button data-ccr="rate">금리·연체</button>
-        <button data-ccr="age">연령별 연체</button>
+        <button data-ccr="credit">소비자신용</button>
+        <button data-ccr="debt">가계부채</button>
+        <button data-ccr="rate">금리·대출태도</button>
+        <button data-ccr="dlq">연체</button>
       </div>
       <div id="usPceTabs" class="mode" style="display:none">
         <button data-uc2="price" class="active">물가</button>
@@ -11653,10 +11655,12 @@ function renderOil() {
 // ── 소비·신용 (전용 화면) ─────────────────────────────────────────
 // 물가가 오르는데 소비가 버티는 이유를 본다: 실질소득 vs 실질소비 → 그 차이를 메우는 저축률 하락과 신용.
 // us_ccredit: 연준 G.19 소비자신용(십억달러, SA) + 저축률·실질소득·실질소비 (FRED 월별)
-// us_ccredit_q: 상업은행 카드·소비자대출 연체율·상각률 (분기)
+// us_ccredit_q: 상업은행 카드·소비자대출 연체율·상각률, 원리금상환비율(DSR), 가계 순자산, SLOOS 대출태도 (분기)
+// us_hhdc: 뉴욕 연은 가계부채 보고서 — 종류별 잔액·90일+ 연체·연령별 이행률 (분기)
+// 탭 구성은 셀사이드·연준 리포트가 미국 소비를 점검할 때 쓰는 단골 차트 순서를 따랐다.
 const CCR = { id: 'ccr', name: '소비·신용', ids: ['us_ccredit', 'us_ccredit_q', 'us_hhdc'] };
 const CCR_BASE = ['2015-01', '2019-12'];
-let ccrData = null, ccrQ = null, ccrHh = null, ccrTab = 'gap', ccrCharts = [];
+let ccrData = null, ccrQ = null, ccrHh = null, ccrTab = 'sum', ccrCharts = [];
 let ccrAgeP = '카드';   // 연령별 연체 탭의 상품: 카드 | 자동차 | 주담대 | 학자금 | 전체
 
 async function enterCcr() {
@@ -11781,6 +11785,20 @@ function renderCcr() {
   const SAV = S('개인저축률'), RDI = S('실질 가처분소득'), RPC = S('실질 소비지출'), NDI = S('명목 가처분소득');
   const end = lastD(TOT);
   let out = '';
+  // ── 분기 자료 공통 ──
+  const Q = n => S(n, ccrQ), H = n => S(n, ccrHh);
+  const qe = d => addM(d, Math.ceil(+d.slice(5, 7) / 3) * 3 - +d.slice(5, 7));       // 그 달이 속한 분기말
+  const q0 = cols[0] < '2015-01' ? cols[0] : '2015-01';                               // 분기 자료는 최소 2015년부터 길게
+  const qCut = qe(cols[cols.length - 1]);
+  const qxOf = (...ms) => [...new Set(ms.flatMap(m => [...m.keys()]))].sort().filter(d => d >= q0 && d <= qCut);
+  const qTb = xs => xs.filter(d => d >= '2019-01');                                    // 분기 표는 2019년부터
+  const slL = d => ml(addM(d, -2));                                                    // SLOOS: 분기 첫 달(1·4·7·10월) 조사
+  const DPIq = new Map();                                                              // 명목 가처분소득 분기 평균 (십억$, 연율)
+  [...new Set([ccrQ, ccrHh].filter(Boolean).flatMap(o => o.series.flatMap(x => x.data.map(p => p.d))))].forEach(d => {
+    const v = [0, -1, -2].map(k => NDI.get(addM(d, k))); if (v.every(x => x != null)) DPIq.set(d, (v[0] + v[1] + v[2]) / 3); });
+  const x1k = m => new Map([...m].map(([d, v]) => [d, v * 1000]));                    // 조$ → 십억$
+  const prevOf = (m, d) => { let b = null; for (const k of m.keys()) if (k < d && (!b || k > b)) b = k; return b; };
+  const NWr = zip((n, i) => n * 1000 / i, Q('가계 순자산'), DPIq);                     // 순자산 ÷ 가처분소득 (배)
 
   if (ccrTab === 'credit') {
     const dT = dif(TOT), dR = dif(REV), dN = dif(NON);
@@ -11850,46 +11868,170 @@ function renderCcr() {
       ln('개인저축률', SAV, '#2e8b57', cols, { w: 2.4 }), ref('2015~19 평균', muS, cols)]);
     mk('ccrC2', '소비자신용 ÷ 명목 가처분소득 (%)', cols, [
       ln('총 소비자신용', CR, '#1a2b4a', cols, { w: 2.2 }), ln('리볼빙 (우)', RR, '#d9822b', cols, { y2: true })], { y2: '리볼빙 %' });
-  } else if (ccrTab === 'age') {
+  } else if (ccrTab === 'sum') {
+    // 리포트 첫 장: 핵심 숫자 + 4컷 + 점검표 (최신·직전·1년 전·코로나 이전 평균)
+    const yI = chg(RDI, 12), yC = chg(RPC, 12), a3T = ann(ma3(TOT), 3), yR = chg(REV, 12);
+    const dR = dif(REV), dN = dif(NON), dT = dif(TOT);
+    const HT = H('잔액 · 전체'), HTy = chg(HT, 12), DSR = Q('가계 원리금상환비율');
+    const CRD = S('카드 금리 (이자 부과 계좌)'), STc = Q('대출기준 강화 · 카드'), DMc = Q('대출수요 · 카드');
+    const DQ = Q('카드 연체율'), CO = Q('카드 상각률');
+    const NC = H('신규 90일+ 이행률 · 카드'), NA = H('신규 90일+ 이행률 · 자동차');
+    const A70 = H('연령별 90일+ 이행률 · 카드 · 70+'), A18 = H('연령별 90일+ 이행률 · 카드 · 18-29');
+    const L = m => { const d = lastD(m); return d ? [d, m.get(d)] : [null, null]; };
+    const [hE, hV] = L(HT), [nE, nV] = L(NC), [sE, sV] = L(STc), muS = avg(SAV);
+    out += chips([
+      chip(`개인저축률 (${ml(end)})`, f1(SAV.get(end)) + '%', `2015~19 평균 ${f1(muS)}%`, SAV.get(end) < muS ? '#c0392b' : '#1a2b4a'),
+      chip('실질 소비 vs 소득 (전년비)', `${sg(yC.get(end))} / ${sg(yI.get(end))}%`, '소비 / 가처분소득', red(yC.get(end) - yI.get(end))),
+      ...(hE ? [chip(`가계부채 (${mlQ(hE)})`, f2(hV) + '조$', `전년비 ${sg(HTy.get(hE))}% · 뉴욕 연은`)] : []),
+      ...(nE ? [chip(`카드 신규 90일+ 연체 (${mlQ(nE)})`, f2(nV) + '%', `2015~19 평균 ${f2(avg(NC))}% · 잔액 대비 연간`, nV > avg(NC) ? '#c0392b' : '#1a2b4a')] : []),
+      ...(sE ? [chip(`카드 대출기준 (${slL(sE)} 조사)`, sg(sV) + '%', '+ = 강화한 은행이 더 많다 (SLOOS)', red(sV))] : []),
+    ])
+      + note('리포트가 미국 소비를 점검하는 순서: <b>① 소득이 받쳐주나</b>(실질 가처분소득·저축률) → <b>② 빚으로 쓰나</b>(소비자신용·가계부채) → '
+        + '<b>③ 감당할 만한가</b>(원리금상환비율·금리·은행 대출태도) → <b>④ 깨지는 곳은</b>(연체 — 상품·연령별). 점검표의 색은 코로나 이전(2015~19) 평균보다 '
+        + '<span style="color:#c0392b">나쁜 쪽</span> / <span style="color:#1a4fa0">좋은 쪽</span>.')
+      + row2(canv('ccrC0', 270), canv('ccrC1', 270)) + row2(canv('ccrC2', 270), canv('ccrC3', 270));
+    // 점검표: [이름, Map, 형식, 나쁨 방향(+1 높을수록, −1 낮을수록, 0 중립, null 수준이라 평균 비교 생략), 날짜라벨, 설명]
+    const sumTable = rows => {
+      let h = '<div class="tscroll"><table class="data vlines"><thead><tr><th>지표</th><th>기준</th><th>최신</th><th>직전</th><th>1년 전</th>'
+        + '<th>2015~19 평균</th><th>평균 대비</th><th style="text-align:left">읽는 법</th></tr></thead><tbody>';
+      rows.forEach(r => {
+        if (typeof r === 'string') { h += `<tr><td colspan="8" style="background:#f3f5f9;font-weight:700;padding-left:8px">${r}</td></tr>`; return; }
+        const [nm, m, fmt, bad, lab, tip] = r;
+        const d = lastD(m); if (!d) return;
+        const p = prevOf(m, d), y = m.get(addM(d, -12)), mu = bad === null ? null : avg(m), dv = mu == null ? null : m.get(d) - mu;
+        const col = !bad || dv == null ? '#333' : dv * bad > 0 ? '#c0392b' : '#1a4fa0';
+        h += `<tr class="lv1"><td style="padding-left:12px;white-space:nowrap">${nm}</td><td>${lab(d)}</td><td><b>${fmt(m.get(d))}</b></td>`
+          + `<td>${p ? fmt(m.get(p)) : ''}</td><td>${y != null ? fmt(y) : ''}</td><td>${mu != null ? fmt(mu) : ''}</td>`
+          + `<td style="color:${col}">${dv == null ? '' : sg(dv, fmt)}</td>`
+          + `<td style="text-align:left;color:#5a6b82;font-size:12px;white-space:normal;min-width:260px">${tip || ''}</td></tr>`;
+      });
+      return h + '</tbody></table></div>';
+    };
+    const sl = d => slL(d) + ' 조사';
+    out += '<div class="block-title">핵심 지표 점검표</div>' + sumTable([
+      '① 소득·소비',
+      ['실질 가처분소득 전년비 (%)', yI, f1, -1, ml, '소비의 체력. 이민 둔화·관세로 실질임금이 꺾이면 여기서 먼저 보인다'],
+      ['실질 소비지출 전년비 (%)', yC, f1, 0, ml, '소득보다 빠르면 저축을 헐거나 빚으로 쓰는 중'],
+      ['개인저축률 (%)', SAV, f1, -1, ml, '낮을수록 충격 완충 여력이 작다 (BEA 연례 개정 때 크게 바뀜)'],
+      '② 신용·부채',
+      ['소비자신용 증가 (3개월 연율, %)', a3T, f1, 0, ml, 'G.19. 명목 소득 증가율(약 4~5%)과 비교'],
+      ['리볼빙(카드) 잔액 전년비 (%)', yR, f1, 0, ml, '급증은 유동성 압박, 급감은 은행 긴축 또는 소비 위축'],
+      ['가계부채 총액 (조$)', HT, f2, null, mlQ, '뉴욕 연은. 주담대가 약 70%'],
+      ['가계부채 전년비 (%)', HTy, f1, 0, mlQ, ''],
+      '③ 부담·여건',
+      ['가계 원리금상환비율 (% of 가처분소득)', DSR, f2, 1, mlQ, '연준 DSR. 2007년 13%대 → 지금이 낮으면 "가계 재무는 건전" 논거'],
+      ['카드 금리 (이자 부과 계좌, %)', CRD, f2, 1, ml, 'G.19, 분기 중간월'],
+      ['대출기준 강화 · 카드 (순응답 %)', STc, f1, 1, sl, 'SLOOS. + 가 커지면 6~12개월 뒤 카드 잔액 둔화·연체 상승과 같이 간다'],
+      ['대출수요 · 카드 (순응답 %)', DMc, f1, 0, sl, ''],
+      ['순자산 ÷ 가처분소득 (배)', NWr, f2, -1, mlQ, '자산효과. 주가가 오르면 고소득층 소비를 받친다'],
+      '④ 연체',
+      ['상업은행 카드 연체율 (30일+, %)', DQ, f2, 1, mlQ, '연준, 계절조정'],
+      ['상업은행 카드 상각률 (%)', CO, f2, 1, mlQ, '실제 손실. 연체에 1~2분기 후행'],
+      ['카드 신규 90일+ 이행률 (%)', NC, f2, 1, mlQ, '뉴욕 연은 — 기사에서 "심각 연체 전환율"'],
+      ['자동차 신규 90일+ 이행률 (%)', NA, f2, 1, mlQ, '서브프라임 자동차 대출 우려가 나올 때 보는 숫자'],
+      ['카드 90일+ 이행률 · 18-29세 (%)', A18, f2, 1, mlQ, '젊은 층 — 학자금 상환 재개 영향'],
+      ['카드 90일+ 이행률 · 70세 이상 (%)', A70, f2, 1, mlQ, '고령층 — 최근 기사에 자주 나오는 숫자'],
+    ]);
+    box.innerHTML = out;
+    mk('ccrC0', '① 실질 소득 vs 실질 소비 (전년비 %) · 저축률 (우)', cols, [
+      ln('실질 소비지출', yC, '#c0392b', cols, { w: 2.2 }), ln('실질 가처분소득', yI, '#1a2b4a', cols, { w: 2.2 }),
+      ln('개인저축률 (우)', SAV, '#2e8b57', cols, { y2: true, dash: [5, 3] })], { y2: '저축률 %' });
+    const x1 = qxOf(DQ, NC);
+    mk('ccrC1', '④ 카드 연체 (%) — 은행 30일+ vs 신용기록 신규 90일+', x1, [
+      ln('카드 신규 90일+ 이행률 (뉴욕 연은)', NC, '#c0392b', x1, { w: 2.4 }), ln('은행 카드 연체율', DQ, '#1a2b4a', x1, { w: 2 }),
+      ln('은행 카드 상각률', CO, '#d9822b', x1, { dash: [5, 3] })], { fmt: f2, lab: mlQ });
+    mk('ccrC2', '② 소비자신용 월 증가 (십억$)', cols, [
+      br('리볼빙', dR, '#d9822b', cols), br('비리볼빙', dN, '#5b8fd6', cols),
+      ln('총 증가 3개월 평균', ma3(dT), '#1a2b4a', cols, { w: 2.4 })], { stack: true });
+    const x3 = qxOf(DSR, NWr);
+    mk('ccrC3', '③ 원리금상환비율 (%) · 순자산 ÷ 가처분소득 (우, 배)', x3, [
+      ln('원리금상환비율', DSR, '#1a2b4a', x3, { w: 2.4, fmt: f2 }), ln('순자산 ÷ 가처분소득 (우)', NWr, '#2e8b57', x3, { y2: true, fmt: f2 })],
+      { fmt: f2, lab: mlQ, y2: '배' });
+  } else if (ccrTab === 'debt') {
     if (!ccrHh) { box.innerHTML = note('뉴욕 연은 데이터가 없습니다 — python fetch.py us_hhdc'); return; }
-    const H = n => S(n, ccrHh);
+    const TY = [['주담대', '#1a2b4a'], ['홈에쿼티', '#5b8fd6'], ['자동차', '#d9822b'], ['카드', '#c0392b'], ['학자금', '#8e44ad'], ['기타', '#b6bec9']]
+      .map(([n, c]) => [n, H('잔액 · ' + n), c]);
+    const HT = H('잔액 · 전체'), qE = lastD(HT), dT = x1k(dif(HT, 3)), yT = chg(HT, 12);
+    const CC = TY[3][1], DSR = Q('가계 원리금상환비율'), MD = Q('주담대 원리금상환비율'), CD = Q('소비자신용 원리금상환비율');
+    const DTI = zip((h, i) => h * 1000 / i * 100, HT, DPIq), dE = lastD(DSR);
+    const xs = qxOf(HT), xt = qTb(xs);
+    out += chips([
+      chip(`가계부채 총액 (${mlQ(qE)})`, f2(HT.get(qE)) + '조$', `전분기 대비 ${sg(dT.get(qE), f0)}십억$ · 전년비 ${sg(yT.get(qE))}%`),
+      chip('카드 잔액', f2(CC.get(qE) * 1000 / 1000) + '조$', `전년비 ${sg(chg(CC, 12).get(qE))}% · 전분기 대비 ${sg(x1k(dif(CC, 3)).get(qE), f0)}십억$`),
+      chip('가계부채 ÷ 가처분소득', f1(DTI.get(qE) ?? NaN) + '%', `2015~19 평균 ${f1(avg(DTI))}% · 2008년엔 116% 안팎`),
+      ...(dE ? [chip(`원리금상환비율 (${mlQ(dE)})`, f2(DSR.get(dE)) + '%', `2015~19 평균 ${f2(avg(DSR))}% · 주담대 ${f2(MD.get(dE))} · 소비자 ${f2(CD.get(dE))}`, DSR.get(dE) > avg(DSR) ? '#c0392b' : '#1a2b4a')] : []),
+      ...(lastD(NWr) ? [chip(`순자산 ÷ 가처분소득 (${mlQ(lastD(NWr))})`, f2(NWr.get(lastD(NWr))) + '배', `2015~19 평균 ${f2(avg(NWr))}배`)] : []),
+    ])
+      + note('뉴욕 연은 가계부채 보고서(신용기록 표본, 계절조정 없음 — 4분기 카드 잔액은 연말 소비로 늘 튄다). '
+        + '기사의 "가계부채 사상 최대"는 명목 잔액이라 거의 늘 사상 최대다 — <b>가처분소득 대비</b>와 <b>원리금상환비율</b>(연준 DSR, 가처분소득 중 원리금 상환 비중)로 부담을 볼 것. '
+        + '순자산은 연준 금융계정(Z.1) 가계·비영리 순자산.')
+      + row2(canv('ccrC0', 300), canv('ccrC1', 300)) + row2(canv('ccrC2', 260), canv('ccrC3', 260))
+      + table([['잔액 (조$)', HT, f2, false, 0], ...TY.map(([n, m]) => [n, m, f2]), '-',
+        ['전분기 대비 (십억$)', dT, f0, true, 0], ...TY.map(([n, m]) => [n, x1k(dif(m, 3)), f0, true]), '-',
+        ['전년비 (%)', yT, f1, true, 0], ...TY.map(([n, m]) => [n, chg(m, 12), f1, true]), '-',
+        ['가계부채 ÷ 가처분소득 (%)', DTI, f1, false, 0], ['원리금상환비율 (%)', DSR, f2, false, 0, '가처분소득 대비 원리금 상환액 (연준)'],
+        ['주담대', MD, f2], ['소비자신용', CD, f2], ['순자산 ÷ 가처분소득 (배)', NWr, f2, false, 0]], xt, mlQ);
+    box.innerHTML = out;
+    mk('ccrC0', '가계부채 구성 (조$)', xs, TY.map(([n, m, c]) => br(n, m, c, xs, { fmt: f2 })), { stack: true, fmt: f2, lab: mlQ });
+    mk('ccrC1', '전분기 대비 증감 (십억$) · 선 = 합계', xs, [...TY.map(([n, m, c]) => br(n, x1k(dif(m, 3)), c, xs)),
+      ln('합계', dT, '#333', xs, { w: 2, pr: 2 })], { stack: true, fmt: f0, lab: mlQ });
+    const x2 = qxOf(DSR);
+    mk('ccrC2', '원리금상환비율 (가처분소득 대비 %)', x2, [ln('전체', DSR, '#1a2b4a', x2, { w: 2.6 }),
+      ln('주담대', MD, '#5b8fd6', x2), ln('소비자신용', CD, '#c0392b', x2), ref(`전체 2015~19 평균 ${f2(avg(DSR))}`, avg(DSR), x2)], { fmt: f2, lab: mlQ });
+    const x3 = qxOf(DTI, NWr);
+    mk('ccrC3', '가계부채 ÷ 가처분소득 (%) · 순자산 ÷ 가처분소득 (우, 배)', x3, [ln('가계부채 ÷ 가처분소득', DTI, '#1a2b4a', x3, { w: 2.4 }),
+      ln('순자산 ÷ 가처분소득 (우)', NWr, '#2e8b57', x3, { y2: true, fmt: f2 })], { lab: mlQ, y2: '배' });
+  } else if (ccrTab === 'dlq') {
+    const QS = [['카드 연체율', '#c0392b'], ['카드 상각률', '#d9822b'], ['소비자대출 연체율', '#1a2b4a']].map(([n, c]) => [n, Q(n), c]);
+    const TY = [['카드', '#c0392b'], ['자동차', '#d9822b'], ['학자금', '#8e44ad'], ['주담대', '#1a2b4a'], ['홈에쿼티', '#5b8fd6'], ['전체', '#8592a3']];
+    const N90 = TY.map(([n, c]) => [n, H('신규 90일+ 이행률 · ' + n), c]).filter(x => x[1].size);
+    const B90 = TY.map(([n, c]) => [n, H('90일+ 잔액비중 · ' + n), c]).filter(x => x[1].size);
+    const dq = QS[0][1], bE = lastD(dq), muDq = avg(dq);
+    const NC = N90[0][1], nE = lastD(NC);
+    const x0 = qxOf(...QS.map(x => x[1])), x1 = qxOf(...N90.map(x => x[1]));
+    const yd = (m, d) => d && m.get(addM(d, -12)) != null ? m.get(d) - m.get(addM(d, -12)) : null;
+    out += chips([
+      ...(bE ? [chip(`은행 카드 연체율 (${mlQ(bE)})`, f2(dq.get(bE)) + '%', `2015~19 평균 ${f2(muDq)}% · 상각률 ${f2(QS[1][1].get(bE))}%`, dq.get(bE) > muDq ? '#c0392b' : '#1a2b4a')] : []),
+      ...N90.filter(([n]) => ['카드', '자동차', '학자금', '주담대'].includes(n)).map(([n, m]) => { const d = lastD(m), v = yd(m, d);
+        return chip(`${n} 신규 90일+ (${mlQ(d)})`, f2(m.get(d)) + '%', `1년 전 대비 ${v == null ? '—' : sg(v, f2)}%p · 2015~19 ${f2(avg(m))}`, v == null ? '#1a2b4a' : v > 0 ? '#c0392b' : '#1a4fa0'); }),
+    ])
+      + note('<b>두 가지 연체</b>: 상업은행 연체율(연준, 은행 장부의 30일+ 연체, 계절조정)과 뉴욕 연은 <b>신규 90일+ 이행률</b>(신용기록 표본, 잔액 중 1년 동안 90일 이상 연체로 새로 넘어간 비율). '
+        + '기사의 "심각 연체 전환율"은 뒤쪽이다. 학자금은 2020.3~2025 상환유예·신용보고 중단으로 그 사이 값이 비정상적으로 낮고 재개 후 급등했다.')
+      + row2(canv('ccrC0', 290), canv('ccrC1', 290))
+      + table([...QS.map(([n, m], i) => [n + ' (%)', m, f2, false, i === 0 ? 0 : 1]), '-',
+        ['신규 90일+ 이행률 (%)', N90[0][1], f2, false, 0, '연간 신규 진입 (흐름) · 뉴욕 연은'], ...N90.slice(1).map(([n, m]) => [n, m, f2])], qTb(qxOf(dq, NC)), mlQ);
+    // ── 연령별 (상품 선택) ──
     const PR = ['카드', '자동차', '학자금', '주담대', '전체'];
     const AG = ccrAgeP === '학자금' ? ['18-29', '30-39', '40-49', '50+'] : ['18-29', '30-39', '40-49', '50-59', '60-69', '70+'];
     const AC = { '18-29': '#c0392b', '30-39': '#d9822b', '40-49': '#b8a01b', '50-59': '#2e8b57', '50+': '#2e8b57', '60-69': '#5b8fd6', '70+': '#8e44ad' };
     const A = AG.map(a => [a, H(`연령별 90일+ 이행률 · ${ccrAgeP} · ${a}`), AC[a]]);
     const AT = H(`연령별 90일+ 이행률 · ${ccrAgeP} · 전체`);
-    const hq = [...new Set(ccrHh.series.flatMap(x => x.data.map(p => p.d)))].sort();
-    const q0 = cols[0] < '2015-01' ? cols[0] : '2015-01';         // 분기 자료는 길게 본다 (최소 2015년부터)
-    const qx = hq.filter(d => d >= q0 && d <= cols[cols.length - 1] + 'z');
-    const qE = lastD(AT), q4 = (() => { const i = hq.indexOf(qE); return i >= 4 ? hq[i - 4] : null; })();
-    const d4 = m => q4 && m.get(q4) != null ? m.get(qE) - m.get(q4) : null;
-    const pre19 = m => avg(m, '2015-01', '2019-12');
-    const TY = [['카드', '#c0392b'], ['자동차', '#d9822b'], ['학자금', '#8e44ad'], ['주담대', '#1a2b4a'], ['전체', '#8592a3']];
-    const B90 = TY.map(([n, c]) => [n, H('90일+ 잔액비중 · ' + n), c]);
-    const N90 = TY.map(([n, c]) => [n, H('신규 90일+ 이행률 · ' + n), c]);
+    const xa = qxOf(AT), aE = lastD(AT);
     const pb = v => `<button data-ccra="${v}" style="font-size:12px;padding:3px 10px;border:1px solid ${ccrAgeP === v ? '#1a4fa0' : '#c8d0dc'};`
       + `background:${ccrAgeP === v ? '#1a4fa0' : '#fff'};color:${ccrAgeP === v ? '#fff' : '#333'};border-radius:4px;cursor:pointer">${v}</button>`;
-    out += '<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;font-size:12px;flex-wrap:wrap"><b>상품</b>'
-      + PR.map(pb).join('') + `<span style="color:#8592a3">뉴욕 연은 가계부채 보고서 ${mlQ(qE)} · 연간 90일+ 연체 이행률 (%)</span></div>`
-      + chips([...A, ['전체 연령', AT, '#1a2b4a']].map(([a, m, c]) => {
-        const v = m.get(qE), dv = d4(m), mu = pre19(m);
-        return chip(`${a}${a === '전체 연령' ? '' : '세'}`, f2(v) + '%',
+    out += '<div class="block-title">연령별 90일+ 연체 이행률</div>'
+      + '<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;font-size:12px;flex-wrap:wrap"><b>상품</b>'
+      + PR.map(pb).join('') + (aE ? `<span style="color:#8592a3">${mlQ(aE)} · 연간 (%)</span>` : '') + '</div>'
+      + chips([...A, ['전체 연령', AT, '#1a2b4a']].map(([a, m]) => {
+        const v = m.get(aE), dv = yd(m, aE), mu = avg(m);
+        return chip(`${a}${a === '전체 연령' ? '' : '세'}`, v == null ? '—' : f2(v) + '%',
           `1년 전 대비 ${dv == null ? '—' : sg(dv, f2)}%p · 2015~19 평균 ${mu == null ? '—' : f2(mu)}`,
           dv == null ? '#1a2b4a' : dv > 0 ? '#c0392b' : '#1a4fa0'); }))
-      + note('<b>연령별 90일+ 이행률</b> = 해당 상품 잔액 중 지난 1년(4분기 이동합) 동안 90일 이상 연체로 새로 넘어간 비율. 차주 신용기록 표본(Equifax) 기준, 계절조정 없음. '
-        + '상업은행 연체율(금리·연체 탭)은 은행 장부의 30일+ 연체라 대상·정의가 다르다. '
-        + (ccrAgeP === '학자금' || ccrAgeP === '전체' ? '학자금은 2020.3~2025 상환유예·신용보고 중단 기간이 있어 그 사이 값이 비정상적으로 낮고, 재개 후 급등한다. ' : '')
-        + '연체가 "급증"했는지는 수준보다 <b>1년 전 대비</b>와 <b>코로나 이전 평균</b>을 같이 볼 것.')
-      + row2(canv('ccrC0', 320), canv('ccrC1', 320))
+      + note('연체가 "급증"했는지는 수준보다 <b>1년 전 대비</b>와 <b>코로나 이전 평균</b>을 같이 볼 것. 오른쪽은 잔액 중 지금 90일 이상 연체인 비중(재고).')
+      + row2(canv('ccrC2', 320), canv('ccrC3', 320))
       + table([[`${ccrAgeP} · 전체 연령 (%)`, AT, f2, false, 0], ...A.map(([a, m]) => [a + '세', m, f2]), '-',
-        ['90일+ 잔액비중 (%)', B90[0][1], f2, false, 0, '잔액 중 현재 90일 이상 연체인 비중 (재고)'], ...B90.slice(1).map(([n, m]) => [n, m, f2]), '-',
-        ['신규 90일+ 이행률 (%)', N90[0][1], f2, false, 0, '연간 신규 진입 (흐름)'], ...N90.slice(1).map(([n, m]) => [n, m, f2])],
-        qx.filter(d => d >= '2019-01'), mlQ);
+        ['90일+ 잔액비중 (%)', B90[0][1], f2, false, 0, '잔액 중 현재 90일 이상 연체인 비중 (재고)'], ...B90.slice(1).map(([n, m]) => [n, m, f2])],
+        qTb(xa), mlQ);
     box.innerHTML = out;
     box.querySelectorAll('[data-ccra]').forEach(b => b.onclick = () => { ccrAgeP = b.dataset.ccra; renderCcr(); });
-    mk('ccrC0', `${ccrAgeP} · 연령별 90일+ 연체 이행률 (%, 연간)`, qx, [ln('전체 연령', AT, '#1a2b4a', qx, { w: 3, dash: [5, 3] }),
-      ...A.map(([a, m, c]) => ln(a + '세', m, c, qx, { w: a === '70+' || a === '18-29' ? 2.4 : 1.6 }))], { fmt: f2, lab: mlQ });
-    mk('ccrC1', '상품별 90일+ 연체 잔액비중 (%)', qx, B90.map(([n, m, c], i) => ln(n, m, c, qx, { w: i === 0 ? 2.6 : 1.8, dash: n === '전체' ? [5, 3] : undefined })), { fmt: f2, lab: mlQ });
+    if (x0.length) mk('ccrC0', '상업은행 카드·소비자대출 연체·상각률 (%, 30일+)', x0, [...QS.map(([n, m, c], i) => ln(n, m, c, x0, { w: i === 0 ? 2.6 : 1.8 })),
+      ref(`카드 연체 2015~19 평균 ${f2(muDq)}`, muDq, x0)], { fmt: f2, lab: mlQ });
+    mk('ccrC1', '상품별 신규 90일+ 연체 이행률 (%, 연간) — 뉴욕 연은', x1, N90.map(([n, m, c], i) => ln(n, m, c, x1,
+      { w: i === 0 ? 2.6 : 1.8, dash: n === '전체' ? [5, 3] : undefined })), { fmt: f2, lab: mlQ });
+    mk('ccrC2', `${ccrAgeP} · 연령별 90일+ 연체 이행률 (%, 연간)`, xa, [ln('전체 연령', AT, '#1a2b4a', xa, { w: 3, dash: [5, 3] }),
+      ...A.map(([a, m, c]) => ln(a + '세', m, c, xa, { w: a === '70+' || a === '18-29' ? 2.4 : 1.6 }))], { fmt: f2, lab: mlQ });
+    const x3 = qxOf(...B90.map(x => x[1]));
+    mk('ccrC3', '상품별 90일+ 연체 잔액비중 (%, 재고)', x3, B90.map(([n, m, c], i) => ln(n, m, c, x3, { w: i === 0 ? 2.6 : 1.8, dash: n === '전체' ? [5, 3] : undefined })), { fmt: f2, lab: mlQ });
   } else {
     const RT = [['카드 금리 (전체 계좌)', '#c0392b'], ['카드 금리 (이자 부과 계좌)', '#e8826f'], ['개인대출 금리 (24개월)', '#8e44ad'],
       ['신차 대출 금리 (60개월)', '#5b8fd6'], ['신차 대출 금리 (72개월)', '#9bbbe6'], ['연방기금금리', '#1a2b4a']]
@@ -11897,27 +12039,36 @@ function renderCcr() {
     const card = RT[0][1], ff = RT[5][1];
     const rx = cols.filter(d => card.has(d));            // G.19 금리가 있는 분기 중간월
     const cE = lastD(card), spr = zip((c, f) => c - f, card, ff);
-    const QS = [['카드 연체율', '#c0392b'], ['카드 상각률', '#d9822b'], ['소비자대출 연체율', '#1a2b4a']].map(([n, c]) => [n, S(n, ccrQ), c]);
-    const qAll = ccrQ ? [...new Set(ccrQ.series.flatMap(x => x.data.map(p => p.d)))].sort() : [];
-    const qx = qAll.filter(d => d >= cols[0] && d <= cols[cols.length - 1]);
-    const dq = QS[0][1], qE = lastD(dq);
-    const muDq = avg(dq);
+    const STD = [['카드', '#c0392b'], ['자동차', '#d9822b'], ['기타 소비자', '#8e44ad']].map(([n, c]) => [n, Q('대출기준 강화 · ' + n), c]);
+    const DEM = [['카드', '#c0392b'], ['자동차', '#d9822b'], ['기타 소비자', '#8e44ad']].map(([n, c]) => [n, Q('대출수요 · ' + n), c]);
+    const WIL = Q('할부대출 취급의향');
+    const sx = qxOf(STD[0][1]), sE = lastD(STD[0][1]);
     out += chips([
       chip(`카드 금리 (${ml(cE)})`, f2(card.get(cE)) + '%', `이자 부과 계좌 ${f2(RT[1][1].get(cE))}%`, '#c0392b'),
       chip('카드 금리 − 연방기금금리', f2(spr.get(cE)) + '%p', `2015~19 평균 ${f2(avg(spr))}%p`),
       chip(`신차 60개월 · 개인 24개월`, `${f2(RT[3][1].get(cE))} · ${f2(RT[2][1].get(cE))}%`, ml(cE) + ' 기준'),
-      ...(qE ? [chip(`카드 연체율 (${mlQ(qE)})`, f2(dq.get(qE)) + '%', `2015~19 평균 ${f2(muDq)}% · 상각률 ${f2(QS[1][1].get(qE))}%`, dq.get(qE) > muDq ? '#c0392b' : '#1a2b4a')] : []),
+      ...(sE ? [chip(`대출기준 강화 · 카드 (${slL(sE)} 조사)`, sg(STD[0][1].get(sE)) + '%',
+        `자동차 ${sg(STD[1][1].get(sE))} · 기타 ${sg(STD[2][1].get(sE))}`, red(STD[0][1].get(sE))),
+        chip('대출수요 · 카드', sg(DEM[0][1].get(sE)) + '%', `자동차 ${sg(DEM[1][1].get(sE))} · 할부 취급의향 ${sg(WIL.get(sE))}`)] : []),
     ])
-      + note('G.19 상업은행 대출금리는 분기 중간월(2·5·8·11월)에만 나온다. 연체율·상각률은 상업은행 기준(연준, 분기·계절조정, 30일 이상 연체) — '
-        + '연령별 90일 이상 연체(뉴욕 연은 가계부채 보고서)와 BNPL 은 공개 API 가 없어 넣지 않았다.')
+      + note('금리는 연준 G.19 상업은행 대출금리(분기 중간월 2·5·8·11월에만 나온다). '
+        + '<b>대출태도</b>는 연준 SLOOS(고위 대출담당자 서베이, 1·4·7·10월 조사) — "기준을 강화했다" − "완화했다" 은행 비율(순응답 %). '
+        + '+ 가 클수록 긴축이며, 2008·2020 처럼 급등하면 몇 분기 뒤 소비자신용 둔화·연체 상승이 따라왔다. 수요는 + = 수요가 늘었다는 은행이 더 많다.')
       + row2(canv('ccrC0'), canv('ccrC1'))
+      + canv('ccrC2', 260)
       + table([...RT.map(([n, m], i) => [n + ' (%)', m, f2, false, i === 0 || i === 5 ? 0 : 1]),
         ['카드 금리 − 연방기금금리 (%p)', spr, f2, false, 0]], rx)
-      + (qx.length ? table(QS.map(([n, m], i) => [n + ' (%)', m, f2, false, i === 0 ? 0 : 1]), qx, mlQ) : '');
+      + (sx.length ? '<div class="block-title">SLOOS 소비자대출 (순응답 %, 조사월)</div>'
+        + table([['대출기준 강화', STD[0][1], f1, false, 0], ...STD.map(([n, m]) => [n, m, f1]), '-',
+          ['대출수요', DEM[0][1], f1, false, 0], ...DEM.map(([n, m]) => [n, m, f1]), '-',
+          ['할부대출 취급의향', WIL, f1, false, 0, '+ = 더 적극적으로 취급 (기준 강화와 부호 반대)']], qTb(sx), slL) : '');
     box.innerHTML = out;
     mk('ccrC0', 'G.19 소비자대출 금리 (%)', rx, RT.map(([n, m, c], i) => ln(n, m, c, rx, { w: i === 0 ? 2.6 : 1.8, pr: 2, dash: i === 5 ? [5, 3] : undefined })), { fmt: f2 });
-    if (qx.length) mk('ccrC1', '상업은행 연체·상각률 (%, 분기)', qx, [...QS.map(([n, m, c], i) => ln(n, m, c, qx, { w: i === 0 ? 2.6 : 1.8 })),
-      ref(`카드 연체 2015~19 평균 ${f2(muDq)}`, muDq, qx)], { fmt: f2, lab: mlQ });
+    if (sx.length) {
+      mk('ccrC1', '대출기준 강화 (순응답 %) — + = 긴축', sx, STD.map(([n, m, c], i) => ln(n, m, c, sx, { w: i === 0 ? 2.6 : 1.8 })), { lab: slL });
+      mk('ccrC2', '대출수요 (순응답 %) · 할부대출 취급의향', sx, [...DEM.map(([n, m, c], i) => ln(n, m, c, sx, { w: i === 0 ? 2.6 : 1.8 })),
+        ln('할부대출 취급의향', WIL, '#2e8b57', sx, { dash: [5, 3] })], { lab: slL });
+    }
   }
   box.querySelectorAll('.tscroll').forEach(el => el.scrollLeft = el.scrollWidth);
 }

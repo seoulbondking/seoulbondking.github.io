@@ -81,12 +81,15 @@ const chkHas = (name, elId, needle) => {
   } else { console.log('  미국 PCE                    (데이터 없음 — python fetch.py us_pce)'); }
   if (w.__MACRO__ && w.__MACRO__.us_ccredit) {
     await ev('enterCcr()');
-    for (const t of ['gap', 'real', 'credit', 'rate', 'age']) { ev(`ccrTab='${t}'; refresh();`); chk('소비·신용 > ' + t, 'retailWrap'); }
-    for (const p of ['자동차', '학자금', '전체', '카드']) { ev(`ccrTab='age'; ccrAgeP='${p}'; refresh();`); chkHas('소비·신용 > 연령별 ' + p, 'retailWrap', '18-29세'); }
+    for (const t of ['sum', 'gap', 'real', 'credit', 'debt', 'rate', 'dlq']) { ev(`ccrTab='${t}'; refresh();`); chk('소비·신용 > ' + t, 'retailWrap'); }
+    for (const p of ['자동차', '학자금', '전체', '카드']) { ev(`ccrTab='dlq'; ccrAgeP='${p}'; refresh();`); chkHas('소비·신용 > 연령별 ' + p, 'retailWrap', '18-29세'); }
     ev(`ccrTab='credit'; refresh();`); chkHas('소비·신용 > 신용 표', 'retailWrap', '리볼빙');
     ev(`ccrTab='gap'; refresh();`); chkHas('소비·신용 > 저축률', 'retailWrap', '개인저축률'); chkHas('소비·신용 > 명목 소득', 'retailWrap', '처분가능소득');
     ev(`ccrTab='real'; refresh();`); chkHas('소비·신용 > 실질소비 품목', 'retailWrap', '실질 소비지출');
-    ev(`ccrTab='rate'; refresh();`); chkHas('소비·신용 > 금리', 'retailWrap', '카드 금리');
+    ev(`ccrTab='rate'; refresh();`); chkHas('소비·신용 > 금리', 'retailWrap', '카드 금리'); chkHas('소비·신용 > SLOOS', 'retailWrap', '대출기준 강화');
+    ev(`ccrTab='sum'; refresh();`); chkHas('소비·신용 > 점검표', 'retailWrap', '핵심 지표 점검표'); chkHas('소비·신용 > 점검표 연체', 'retailWrap', '70세 이상');
+    ev(`ccrTab='debt'; refresh();`); chkHas('소비·신용 > 가계부채', 'retailWrap', '원리금상환비율');
+    ev(`ccrTab='dlq'; refresh();`); chkHas('소비·신용 > 연체', 'retailWrap', '신규 90일+ 이행률');
   } else { console.log('  소비·신용                    (데이터 없음 — python fetch.py us_ccredit us_ccredit_q)'); }
   if (w.__MACRO__ && w.__MACRO__.us_oil) {
     await ev('enterOil()');

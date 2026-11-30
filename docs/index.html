@@ -7571,12 +7571,20 @@ function renderUsCpi() {
 // 주의: RI 는 매년 1월에 개편된다. 12개월 변화가 개편을 걸치면 BLS 는 구간을 나눠
 // 계산하라고 안내한다. 여기서는 단일 RI(직전 12월)로 근사하므로 그만큼 오차가 있다.
 const US_CPI_TOP = 'CPI';
+//   가중치는 시작월 p 의 가격으로 갱신한다:  w_p = RI × (I_p / I_0) ÷ (CPI_p / CPI_0),  0 = RI 기준월(asof)
+//   고정 RI 를 그대로 쓰면 그 사이 상대가격 변화가 빠져 합이 총지수와 0.05%p 안팎 어긋났다 (2026-11 확인).
+//   1월 개편을 걸치지 않는 구간은 이렇게 하면 합이 총지수와 소수 셋째 자리까지 맞는다.
+const usCpiBase = (m, asof) => { if (!m) return null; for (const [k, v] of m) if (k.startsWith(asof)) return v; return null; };
 function usCpiContrib(M, nm, d, lag, prevD, RI) {
   const w = RI[nm]; const m = M[nm];
   if (w == null || !m) return null;
   const p = prevD(d, lag); if (!p) return null;
   const a = m.get(d), b = m.get(p);
-  return a != null && b ? w * (a / b - 1) : null;
+  if (a == null || !b) return null;
+  const asof = (window.__US_CPI_RI__ || {}).asof || '', T = M[US_CPI_TOP];
+  const i0 = usCpiBase(m, asof), t0 = usCpiBase(T, asof), tp = T && T.get(p);
+  const adj = nm === US_CPI_TOP || !i0 || !t0 || !tp ? 1 : (b / i0) / (tp / t0);
+  return w * adj * (a / b - 1);
 }
 // RI 에 파생 항목(슈퍼코어) 가중치를 얹어 돌려준다.
 function usCpiRI() {
@@ -7611,25 +7619,33 @@ function usCpiContribHtml(SA, NSA, cols, rows, prevD, fmt2) {
     + '</tbody></table></div>';
 
   // 최신월 요약 — 기여 비중
-  const d0 = cols[cols.length - 1];
+  // 전년비가 계산되는 마지막 달 — 2025년 10월 CPI 가 셧다운으로 미공표라 2026-10 은 전년비가 없다
+  const d0 = [...cols].reverse().find(d => usCpiContrib(NSA, US_CPI_TOP, d, 12, prevD, RI) != null) || cols[cols.length - 1];
   const tot = usCpiContrib(NSA, US_CPI_TOP, d0, 12, prevD, RI);
   const parts = [['식료품', '식료품'], ['에너지', '에너지'], ['상품 (식료품·에너지 제외)', '근원 상품'],
                  ['서비스 (에너지서비스 제외)', '근원 서비스']];
   const pv = parts.map(([k, lab]) => [lab, usCpiContrib(NSA, k, d0, 12, prevD, RI)]).filter(x => x[1] != null);
   const sh = v => tot ? (v / tot * 100).toFixed(0) + '%' : '-';
+  const yo = nm => { const m = NSA[nm], p = prevD(d0, 12); return m && p && m.get(d0) && m.get(p) ? (m.get(d0) / m.get(p) - 1) * 100 : null; };
+  const coreY = yo('Core CPI'), coreC = usCpiContrib(NSA, 'Core CPI', d0, 12, prevD, RI);
   let head = '<div style="font-size:12.5px;line-height:1.95;margin-bottom:10px">'
     + `<b>${dateLabel(d0)}</b> 전년동월비 <b>${tot == null ? '-' : tot.toFixed(2)}%</b> 를 갈라 보면 `
     + pv.map(([lab, v]) => `${lab} <b>${v > 0 ? '+' : ''}${v.toFixed(2)}%p</b>(${sh(v)})`).join(', ')
     + '입니다.'
     + (pv.length === 4
-        ? ` 합은 ${pv.reduce((a, b) => a + b[1], 0).toFixed(2)}%p 로 총지수와 거의 같습니다.` : '')
+        ? (() => { const sm = pv.reduce((a, b) => a + b[1], 0);
+            return ` 합은 ${sm.toFixed(2)}%p (총지수와 차이 ${(tot - sm >= 0 ? '+' : '') + (tot - sm).toFixed(2)}%p — 1월 가중치 개편을 걸친 근사 오차).`; })() : '')
+    + (coreY != null && coreC != null
+        ? `<br><span style="color:#8592a3">표의 숫자는 모두 <b>헤드라인 CPI 에 대한 기여도</b>입니다 — 'Core CPI' 행 ${coreC.toFixed(2)}%p 는 근원의 기여이고, `
+          + `근원 CPI 자체 상승률은 <b>${coreY.toFixed(2)}%</b> (원계열, 위 오른쪽 차트의 선은 계절조정 기준).</span>` : '')
     + '</div>';
 
-  return head + blk('전월비 기여도 (%p)', '계절조정 CUSR', SA, 1)
-    + blk('전년동월비 기여도 (%p)', '원계열 CUUR', NSA, 12)
+  return head + blk('전월비 기여도 (%p)', '계절조정 CUSR · 헤드라인 CPI 기준', SA, 1)
+    + blk('전년동월비 기여도 (%p)', '원계열 CUUR · 헤드라인 CPI 기준 (BLS 공표 전년비와 같은 원계열)', NSA, 12)
     + '<div style="font-size:12px;color:#8592a3;line-height:1.9;margin-top:10px">'
     + `가중치 출처: <b>${W.source}</b> (기준 ${W.asof}). `
-    + '기여도 = 가중치 × (지수 변화율). BLS 공표 방식과 같습니다. '
+    + '기여도 = 가중치(시작월 가격으로 갱신) × (지수 변화율). BLS 공표 방식과 같습니다. '
+    + '위 차트는 <b>계절조정</b> 지수라 원계열인 이 표와 헤드라인이 0.0x%p 다를 수 있습니다. '
     + '<span style="color:#c0392b">가중치는 <b>매년 1월 개편</b>되는데 여기서는 단일 가중치로 계산하므로, '
     + '개편을 걸치는 12개월 변화에는 근사 오차가 있습니다. 계층(식료품+에너지+Core=100)이 맞아 '
     + '합계는 총지수와 잘 맞지만, 소수점 둘째 자리는 BLS 공표치와 다를 수 있습니다.</span></div>';
@@ -7681,7 +7697,10 @@ function usCpiAnnContrib(SA, NSA, def, cols, prevD, h, RI, asof) {
       bars[j].push(c == null ? null : c * k * 100);
     });
   });
-  return { line, bars };
+  // 잔차 = 선 − 막대 합. 계절조정 지수는 항목마다 따로 조정해 가법성이 없고, 1월 가중치 개편도 걸린다.
+  const resid = line.map((v, i) => { if (v == null) return null; let sm = 0;
+    for (const b of bars) { if (b[i] == null) return null; sm += b[i]; } return v - sm; });
+  return { line, bars, resid };
 }
 function usCpiContribCharts(box, SA, NSA, cols, prevD) {
   const W = window.__US_CPI_RI__;
@@ -7699,7 +7718,9 @@ function usCpiContribCharts(box, SA, NSA, cols, prevD) {
           pointRadius: 0, pointHoverRadius: 3, tension: .1, order: 0 }]
         .concat(def.parts.map(([lb, c], j) => ({
           label: lb, data: r.bars[j], backgroundColor: c, borderWidth: 0,
-          stack: 's', order: n - j, barPercentage: .9, categoryPercentage: .9 }))) },
+          stack: 's', order: n - j, barPercentage: .9, categoryPercentage: .9 })))
+        .concat([{ label: '잔차 (계절조정 비가법성)', data: r.resid, backgroundColor: '#e8c170', borderWidth: 0,
+          stack: 's', order: n + 1, barPercentage: .9, categoryPercentage: .9 }]) },
       options: { responsive: true, maintainAspectRatio: false,
         interaction: { mode: 'index', intersect: false },
         plugins: { legend: { position: 'bottom', labels: { font: { size: 11 }, boxWidth: 12 } },

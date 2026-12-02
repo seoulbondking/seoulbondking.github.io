@@ -1582,6 +1582,7 @@ month,survey,item,value
 2026-08,mfg,Manufacturing PMI Consensus,55.2
 2026-09,mfg,Manufacturing PMI Consensus,54.8
 2026-10,mfg,Manufacturing PMI Consensus,54.5
+2026-11,mfg,Manufacturing PMI Consensus,55.0
 2008-01,mfg,New Export Orders,56.9
 2008-02,mfg,New Export Orders,57.1
 2008-03,mfg,New Export Orders,57.2
@@ -5202,6 +5203,7 @@ month,survey,item,value
 2026-08,svc,Services PMI Consensus,54.1
 2026-09,svc,Services PMI Consensus,55.1
 2026-10,svc,Services PMI Consensus,54.8
+2026-11,svc,Services PMI Consensus,54.5
 2008-01,svc,Supplier Deliveries,49
 2008-02,svc,Supplier Deliveries,50
 2008-03,svc,Supplier Deliveries,49

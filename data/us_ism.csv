@@ -225,6 +225,7 @@ month,survey,item,value
 2026-08,mfg,Backlog of Orders,51.8
 2026-09,mfg,Backlog of Orders,56.4
 2026-10,mfg,Backlog of Orders,54.6
+2026-11,mfg,Backlog of Orders,53.6
 2008-01,mfg,Customers' Inventories,48.9
 2008-02,mfg,Customers' Inventories,50.3
 2008-03,mfg,Customers' Inventories,50.7
@@ -451,6 +452,7 @@ month,survey,item,value
 2026-08,mfg,Customers' Inventories,42.8
 2026-09,mfg,Customers' Inventories,41.6
 2026-10,mfg,Customers' Inventories,41.6
+2026-11,mfg,Customers' Inventories,42.6
 2008-01,mfg,Employment,49.6
 2008-02,mfg,Employment,47.3
 2008-03,mfg,Employment,52.2
@@ -677,6 +679,7 @@ month,survey,item,value
 2026-08,mfg,Employment,51.2
 2026-09,mfg,Employment,52.7
 2026-10,mfg,Employment,52.4
+2026-11,mfg,Employment,54.2
 2008-01,mfg,Imports,53.3
 2008-02,mfg,Imports,47.9
 2008-03,mfg,Imports,45.7
@@ -903,6 +906,7 @@ month,survey,item,value
 2026-08,mfg,Imports,52.5
 2026-09,mfg,Imports,50.9
 2026-10,mfg,Imports,52.9
+2026-11,mfg,Imports,55.4
 2008-01,mfg,Inventories,51.3
 2008-02,mfg,Inventories,45.9
 2008-03,mfg,Inventories,45.8
@@ -1129,6 +1133,7 @@ month,survey,item,value
 2026-08,mfg,Inventories,50.6
 2026-09,mfg,Inventories,48.6
 2026-10,mfg,Inventories,51.4
+2026-11,mfg,Inventories,51
 2008-01,mfg,Manufacturing PMI,50.9
 2008-02,mfg,Manufacturing PMI,48.8
 2008-03,mfg,Manufacturing PMI,49.7
@@ -1355,6 +1360,7 @@ month,survey,item,value
 2026-08,mfg,Manufacturing PMI,54.6
 2026-09,mfg,Manufacturing PMI,54.5
 2026-10,mfg,Manufacturing PMI,55.5
+2026-11,mfg,Manufacturing PMI,55.4
 2008-06,mfg,Manufacturing PMI Consensus,48.6
 2008-07,mfg,Manufacturing PMI Consensus,49.4
 2008-08,mfg,Manufacturing PMI Consensus,49.9
@@ -1802,6 +1808,7 @@ month,survey,item,value
 2026-08,mfg,New Export Orders,53.2
 2026-09,mfg,New Export Orders,50.9
 2026-10,mfg,New Export Orders,51.2
+2026-11,mfg,New Export Orders,52.5
 2008-01,mfg,New Orders,49.5
 2008-02,mfg,New Orders,50.5
 2008-03,mfg,New Orders,49.2
@@ -2028,6 +2035,7 @@ month,survey,item,value
 2026-08,mfg,New Orders,53.7
 2026-09,mfg,New Orders,55.3
 2026-10,mfg,New Orders,55.5
+2026-11,mfg,New Orders,56.9
 2008-01,mfg,Prices,76.2
 2008-02,mfg,Prices,75.7
 2008-03,mfg,Prices,83.1
@@ -2254,6 +2262,7 @@ month,survey,item,value
 2026-08,mfg,Prices,71.1
 2026-09,mfg,Prices,77.9
 2026-10,mfg,Prices,75.2
+2026-11,mfg,Prices,70.2
 2008-01,mfg,Production,50.7
 2008-02,mfg,Production,49.4
 2008-03,mfg,Production,48.9
@@ -2480,6 +2489,7 @@ month,survey,item,value
 2026-08,mfg,Production,58.3
 2026-09,mfg,Production,56.7
 2026-10,mfg,Production,59
+2026-11,mfg,Production,54.8
 2008-01,mfg,Supplier Deliveries,53.1
 2008-02,mfg,Supplier Deliveries,50.7
 2008-03,mfg,Supplier Deliveries,52.6
@@ -2706,6 +2716,7 @@ month,survey,item,value
 2026-08,mfg,Supplier Deliveries,59.3
 2026-09,mfg,Supplier Deliveries,59
 2026-10,mfg,Supplier Deliveries,59.1
+2026-11,mfg,Supplier Deliveries,60.2
 2008-01,svc,Backlog of Orders,46
 2008-02,svc,Backlog of Orders,49.5
 2008-03,svc,Backlog of Orders,47.5

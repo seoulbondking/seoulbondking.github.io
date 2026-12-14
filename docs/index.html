@@ -7505,7 +7505,7 @@ function renderUsCpi() {
           + '<b>연율 기간</b>' + [[3, '3개월'], [6, '6개월'], [12, '12개월']].map(([h, l]) =>
             `<button data-ucann="${h}" style="font-size:12px;padding:3px 10px;border:1px solid ${usCpiAnnH === h ? '#1a4fa0' : '#c8d0dc'};`
             + `background:${usCpiAnnH === h ? '#1a4fa0' : '#fff'};color:${usCpiAnnH === h ? '#fff' : '#333'};border-radius:4px;cursor:pointer">${l}</button>`).join('')
-          + '<span style="color:#8592a3">계절조정 지수의 h개월 변화율을 연율로 바꿔 기여도로 나눕니다 (12개월은 연율화 없음)</span></div>'
+          + '<span style="color:#8592a3">3·6개월은 계절조정 지수의 변화율을 연율로 바꿔 기여도로 나눕니다. 12개월은 원계열(BLS 공표 전년비)이라 증감률 탭 숫자와 같습니다</span></div>'
         : '')
     + '<div style="display:flex;gap:20px;flex-wrap:wrap;margin-bottom:14px">'
     + [0, 1].map(i => `<div style="flex:1;min-width:340px"><div class="cchart" style="height:${usCpiTab === 'ctb' ? 340 : 290}px"><canvas id="ucC${i}"></canvas></div></div>`).join('')
@@ -7639,15 +7639,36 @@ function usCpiContribHtml(SA, NSA, cols, rows, prevD, fmt2) {
             return ` 합은 ${sm.toFixed(2)}%p (총지수와 차이 ${(tot - sm >= 0 ? '+' : '') + (tot - sm).toFixed(2)}%p — 1월 가중치 개편을 걸친 근사 오차).`; })() : '')
     + (coreY != null && coreC != null
         ? `<br><span style="color:#8592a3">표의 숫자는 모두 <b>헤드라인 CPI 에 대한 기여도</b>입니다 — 'Core CPI' 행 ${coreC.toFixed(2)}%p 는 근원의 기여이고, `
-          + `근원 CPI 자체 상승률은 <b>${coreY.toFixed(2)}%</b> (원계열, 위 오른쪽 차트의 선은 계절조정 기준).</span>` : '')
+          + `근원 CPI 자체 상승률은 <b>${coreY.toFixed(2)}%</b> (원계열 — 위 오른쪽 차트를 12개월로 두면 같은 숫자).</span>` : '')
     + '</div>';
+
+  // 전월비 요약 — 근원 행이 '근원 상승률'이 아니라는 점과, 계절조정 비가법성(근원 ≠ 상품 + 서비스)을 숫자로 보인다.
+  //   원계열로는 근원 = 상품 + 서비스가 0.001%p 까지 맞는다. 계절조정은 BLS 가 묶음마다 따로 조정해 ±0.01~0.02%p 어긋난다 (2026-12 확인).
+  const m0 = [...cols].reverse().find(d => usCpiContrib(SA, US_CPI_TOP, d, 1, prevD, RI) != null);
+  if (m0) {
+    const c = nm => usCpiContrib(SA, nm, m0, 1, prevD, RI);
+    const own = nm => { const m = SA[nm], p = prevD(m0, 1); return m && p && m.get(m0) && m.get(p) ? (m.get(m0) / m.get(p) - 1) * 100 : null; };
+    const sg = v => (v >= 0 ? '+' : '') + v.toFixed(2);
+    const cc = c('Core CPI'), cg = c('상품 (식료품·에너지 제외)'), cs = c('서비스 (에너지서비스 제외)');
+    const fd = c('식료품'), en = c('에너지'), tt = c(US_CPI_TOP);
+    if ([cc, cg, cs, fd, en, tt].every(v => v != null)) {
+      const gH = tt - (fd + en + cc), gC = cc - (cg + cs);
+      head += '<div style="font-size:12.5px;line-height:1.95;margin:-4px 0 10px">'
+        + `<b>${dateLabel(m0)}</b> 전월비 <b>${sg(tt)}%</b> = 식료품 ${sg(fd)} + 에너지 ${sg(en)} + 근원 <b>${sg(cc)}</b>%p`
+        + (Math.abs(gH) >= 0.005 ? ` (+ 잔차 ${sg(gH)})` : '')
+        + ` · 근원 ${sg(cc)}%p = 근원 상품 ${sg(cg)} + 근원 서비스 ${sg(cs)}`
+        + (Math.abs(gC) >= 0.005 ? ` + <b style="color:#b9770e">잔차 ${sg(gC)}</b>` : '') + '%p'
+        + `<br><span style="color:#8592a3">근원 CPI 자체 전월비는 <b>${sg(own('Core CPI'))}%</b> (기여도 ${sg(cc)}%p = 가중치 약 ${(cc / own('Core CPI') * 100).toFixed(0)}% × 상승률). `
+        + '잔차는 <b>계절조정 비가법성</b>입니다 — BLS 는 근원·상품·서비스를 각각 계절조정해서 하위 합이 상위와 0.01~0.02%p 어긋납니다 (원계열로는 맞습니다).</span></div>';
+    }
+  }
 
   return head + blk('전월비 기여도 (%p)', '계절조정 CUSR · 헤드라인 CPI 기준', SA, 1)
     + blk('전년동월비 기여도 (%p)', '원계열 CUUR · 헤드라인 CPI 기준 (BLS 공표 전년비와 같은 원계열)', NSA, 12)
     + '<div style="font-size:12px;color:#8592a3;line-height:1.9;margin-top:10px">'
     + `가중치 출처: <b>${W.source}</b> (기준 ${W.asof}). `
     + '기여도 = 가중치(시작월 가격으로 갱신) × (지수 변화율). BLS 공표 방식과 같습니다. '
-    + '위 차트는 <b>계절조정</b> 지수라 원계열인 이 표와 헤드라인이 0.0x%p 다를 수 있습니다. '
+    + '위 차트의 12개월은 이 표와 같은 원계열이고, 3·6개월 연율은 <b>계절조정</b> 지수입니다. '
     + '<span style="color:#c0392b">가중치는 <b>매년 1월 개편</b>되는데 여기서는 단일 가중치로 계산하므로, '
     + '개편을 걸치는 12개월 변화에는 근사 오차가 있습니다. 계층(식료품+에너지+Core=100)이 맞아 '
     + '합계는 총지수와 잘 맞지만, 소수점 둘째 자리는 BLS 공표치와 다를 수 있습니다.</span></div>';
@@ -7679,7 +7700,9 @@ const US_CPI_CTB = {
 };
 function usCpiAnnContrib(SA, NSA, def, cols, prevD, h, RI, asof) {
   const base = M => { if (!M) return null; for (const k of M.keys()) if (k.startsWith(asof)) return M.get(k); return null; };
-  const P = SA[def.top], P0 = base(P), wP = RI[def.top];
+  // 12개월은 원계열(CUUR) — BLS 공표 전년비, 증감률 탭과 같은 숫자. 3·6개월 연율은 계절조정이 있어야 한다.
+  const SRC = h === 12 && NSA[def.top] ? NSA : SA;
+  const P = SRC[def.top], P0 = base(P), wP = RI[def.top];
   const line = [], bars = def.parts.map(() => []);
   cols.forEach(d => {
     const p = prevD(d, h);
@@ -7691,7 +7714,7 @@ function usCpiAnnContrib(SA, NSA, def, cols, prevD, h, RI, asof) {
     def.parts.forEach(([, , terms], j) => {
       let c = 0;
       for (const [nm, sg, src] of terms) {
-        const M = (src === 'nsa' ? NSA : SA)[nm], w = RI[nm];
+        const M = (src === 'nsa' ? NSA : SRC)[nm] || SA[nm], w = RI[nm];
         const it = M && M.get(d), ip = M && M.get(p), i0 = base(M);
         if (!it || !ip || !i0 || w == null) { c = null; break; }
         c += sg * (w / wP) * (ip / i0) / (Pp / P0) * (it / ip - 1);
@@ -7721,12 +7744,12 @@ function usCpiContribCharts(box, SA, NSA, cols, prevD) {
         .concat(def.parts.map(([lb, c], j) => ({
           label: lb, data: r.bars[j], backgroundColor: c, borderWidth: 0,
           stack: 's', order: n - j, barPercentage: .9, categoryPercentage: .9 })))
-        .concat([{ label: '잔차 (계절조정 비가법성)', data: r.resid, backgroundColor: '#e8c170', borderWidth: 0,
+        .concat([{ label: h === 12 ? '잔차 (1월 가중치 개편)' : '잔차 (계절조정 비가법성)', data: r.resid, backgroundColor: '#e8c170', borderWidth: 0,
           stack: 's', order: n + 1, barPercentage: .9, categoryPercentage: .9 }]) },
       options: { responsive: true, maintainAspectRatio: false,
         interaction: { mode: 'index', intersect: false },
         plugins: { legend: { position: 'bottom', labels: { font: { size: 11 }, boxWidth: 12 } },
-          title: { display: true, font: { size: 13 }, text: `${def.title} — ${unit} (%, 기여도 %p) · 계절조정` },
+          title: { display: true, font: { size: 13 }, text: `${def.title} — ${unit} (%, 기여도 %p) · ${h === 12 ? '원계열' : '계절조정'}` },
           tooltip: { callbacks: { title: it => dateLabel(it[0].label),
             label: it => ` ${it.dataset.label}: ${it.parsed.y == null ? '-' : it.parsed.y.toFixed(2)}${it.dataset.type === 'line' ? '%' : '%p'}` } } },
         scales: { x: { stacked: true, ticks: { maxTicksLimit: 14, font: { size: 10 },

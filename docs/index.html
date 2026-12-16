@@ -698,7 +698,7 @@ let catalog = [], current = null, chart = null;
 // (US_EMP 처럼 지표 10개가 버튼 하나로 묶이는 경우 포함)를 건드리지 않아서
 // 지표가 늘거나 yaml 순서가 바뀌어도 깨지지 않는다. 없는 버튼은 그냥 건너뛴다.
 const NAV_ORDER = ['usGdpBtn', 'fisBtn', 'gnBtn', 'ismBtn', 'oilBtn', 'usPceBtn', 'ccrBtn', 'usCpiBtn', 'usPpiBtn', 'nowcBtn',
-                   'usEmpBtn', 'fedBtn', 'aucBtn', 'yenBtn'];
+                   'usEmpBtn', 'fedBtn', 'aucBtn', 'yenBtn', 'riskBtn'];
 function applyNavOrder(nav) {
   const btns = NAV_ORDER.map(id => document.getElementById(id)).filter(Boolean);
   if (btns.length < 2) return;
@@ -725,7 +725,9 @@ const NAV_HIDE = ['us_ccredit_q', 'us_hhdc', 'us_pump', 'us_refinery', 'us_refin
                   // '미국 재정' 화면이 쓰는 재료 (이자·부채·재정수지·미국채 30년)
                   'us_fiscal', 'us_fiscal_bal', 'us_t30',
                   // 엔캐리 탭 전용 보조 지표
-                  'mkt_jgb', 'mkt_cot_jpy'];
+                  'mkt_jgb', 'mkt_cot_jpy',
+                  // 시장 리스크 탭 전용 보조 지표
+                  'us_chip', 'mkt_cot_oil'];
 
 // 메뉴에서 내린 전용 뷰. 렌더 함수와 데이터는 그대로 남겨 두었으니, 여기서 이름만 빼면
 // 다시 나타난다. (지우려면: 'ppi' 처럼 문자열을 배열에서 제거)
@@ -956,7 +958,7 @@ function refresh() {
   const isNg = view === 'ngdp', isFc = view === 'fcst', isFv = view === 'fair', isJlt = view === 'jolts';
   const isTot = view === 'tot', isWg = view === 'wage', isCard = view === 'card';
   const isUCpi = view === 'uscpi', isFed = view === 'fed', isHd = view === 'hdebt';
-  const isYen = view === 'yen', isNowc = view === 'nowcast', isIrs = view === 'irs';
+  const isYen = view === 'yen', isNowc = view === 'nowcast', isIrs = view === 'irs', isRisk = view === 'risk';
   const isAuc = view === 'auction', isOil = view === 'oil', isCcr = view === 'ccr';
   const isUPpi = view === 'usppi', isUPce = view === 'uspce', isUGdp = view === 'usgdp';
   const isGn = view === 'gdpnow', isFis = view === 'usfiscal', isIsm = view === 'ism', isM2h = view === 'm2h', isFvi = view === 'fvi';
@@ -983,7 +985,7 @@ function refresh() {
   document.getElementById('taylorTabs').style.display = isTay ? '' : 'none';
   // '금리 흐름'·'채권 계산' 은 한 화면뿐이라 탭 막대를 감춘다
   document.getElementById('yieldTabs').style.display = (isYld && yldMode === 'full') ? '' : 'none';
-  document.getElementById('retailWrap').style.display = (isRet || isPpi || isUsE || isFund || isKrE || isTay || isYld || isNg || isFc || isFv || isJlt || isTot || isWg || isCard || isUCpi || isFed || isHd || isUPpi || isUPce || isUGdp || isGn || isIsm || isM2h || isFvi || isFis || isYen || isNowc || isIrs || isAuc || isOil || isCcr) ? '' : 'none';
+  document.getElementById('retailWrap').style.display = (isRet || isPpi || isUsE || isFund || isKrE || isTay || isYld || isNg || isFc || isFv || isJlt || isTot || isWg || isCard || isUCpi || isFed || isHd || isUPpi || isUPce || isUGdp || isGn || isIsm || isM2h || isFvi || isFis || isYen || isRisk || isNowc || isIrs || isAuc || isOil || isCcr) ? '' : 'none';
   document.querySelectorAll('#cpiTabs button').forEach(b =>
     b.classList.toggle('active', b.dataset.ct === cpiTab));
   document.getElementById('chartWrap').style.display =
@@ -996,13 +998,13 @@ function refresh() {
   document.getElementById('customWrap').style.display = (isCombo && tab === 'custom') ? '' : 'none';
   document.getElementById('mapWrap').style.display = (isCombo && tab === 'map') ? '' : 'none';
   document.getElementById('modeButtons').style.display =
-    (view === 'multi' || isCombo || isCpiC || isRet || isPpi || isUsE || isFund || isKrE || isTay || isYld || isNg || isFc || isFv || isJlt || isTot || isWg || isCard || isUCpi || isFed || isHd || isUPpi || isUPce || isUGdp || isGn || isIsm || isM2h || isFvi || isFis || isYen || isNowc || isIrs || isAuc || isOil || isCcr) ? 'none' : '';
-  document.getElementById('viewButtons').style.display = (isCmp || isCombo || isCpiC || isRet || isPpi || isUsE || isFund || isKrE || isTay || isYld || isNg || isFc || isFv || isJlt || isTot || isWg || isCard || isUCpi || isFed || isHd || isUPpi || isUPce || isUGdp || isGn || isIsm || isM2h || isFvi || isFis || isYen || isNowc || isIrs || isAuc || isOil || isCcr) ? 'none' : '';
+    (view === 'multi' || isCombo || isCpiC || isRet || isPpi || isUsE || isFund || isKrE || isTay || isYld || isNg || isFc || isFv || isJlt || isTot || isWg || isCard || isUCpi || isFed || isHd || isUPpi || isUPce || isUGdp || isGn || isIsm || isM2h || isFvi || isFis || isYen || isRisk || isNowc || isIrs || isAuc || isOil || isCcr) ? 'none' : '';
+  document.getElementById('viewButtons').style.display = (isCmp || isCombo || isCpiC || isRet || isPpi || isUsE || isFund || isKrE || isTay || isYld || isNg || isFc || isFv || isJlt || isTot || isWg || isCard || isUCpi || isFed || isHd || isUPpi || isUPce || isUGdp || isGn || isIsm || isM2h || isFvi || isFis || isYen || isRisk || isNowc || isIrs || isAuc || isOil || isCcr) ? 'none' : '';
   document.getElementById('compareBar').style.display = isCmp ? 'flex' : 'none';
   // 금리 흐름·채권 계산은 차트뿐이라 표 좌우 스크롤 버튼이 할 일이 없다 ('금리 분해'는 원자료 표가 있어 남긴다)
   const isYldTbl = isYld && yldMode === 'full';
   document.getElementById('scrollBtns').style.display =
-    (view === 'table' || view === 'multi' || isCpiC || isRet || isPpi || isUsE || isFund || isKrE || isTay || isYldTbl || isNg || isFc || isFv || isJlt || isCard || isUCpi || isFed || isHd || isUPpi || isUPce || isUGdp || isGn || isIsm || isM2h || isFvi || isFis || isYen || isNowc || isAuc || isOil || isCcr || (isCombo && tab === 'chart')) ? '' : 'none';
+    (view === 'table' || view === 'multi' || isCpiC || isRet || isPpi || isUsE || isFund || isKrE || isTay || isYldTbl || isNg || isFc || isFv || isJlt || isCard || isUCpi || isFed || isHd || isUPpi || isUPce || isUGdp || isGn || isIsm || isM2h || isFvi || isFis || isYen || isRisk || isNowc || isAuc || isOil || isCcr || (isCombo && tab === 'chart')) ? '' : 'none';
   document.querySelector('.toolbar').style.display = (isCombo && tab === 'map') ? 'none' : '';
   // IRS 시나리오·채권 계산은 기간 선택기를 안 쓴다 (평가일 두 개가 기준이라 기간 개념이 없다).
   // 툴바 자체는 남겨서 제목이 계속 보이게 하고, 선택기만 감춘다.
@@ -1028,6 +1030,7 @@ function refresh() {
   else if (isUCpi) renderUsCpi();
   else if (isFed) renderFed();
   else if (isYen) renderYen();
+  else if (isRisk) renderRisk();
   else if (isNowc) renderNowcast();
   else if (isIrs) renderIrs();
   else if (isAuc) renderAuction();
@@ -10422,6 +10425,14 @@ const YEN = { id: 'yen', name: '엔캐리', ids: ['mkt_yen', 'mkt_jgb', 'mkt_cot
 const YEN_COEF = { gap: 0.4 / 0.1, vix: 0.2 / 10, pos: 0.6 / 8 };  // 1단위당 절상 %
 let yenData = null, yenCharts = [null, null, null, null], yenWin = 5;   // 변화 측정 기간(영업일)
 
+// ── 시장 리스크 (전용 화면) ─────────────────────────────────────
+// 2026-12 증권사 리포트(메리츠 Bond Weekly 등)에서 쓰던 네 장을 공개 데이터로 재구성:
+//   ① 하이일드 B등급 OAS + 절대금리  ② 미국채 10-2년 vs S&P500
+//   ③ 칩플레이션 (수입물가 → PPI → CPI 전년비)  ④ CFTC 원유 투기 순포지션 vs WTI
+// ICE BofA 계열은 FRED 가 최근 3년만 주므로 기본 기간도 3년으로 둔다.
+const RISK = { id: 'risk', name: '시장 리스크', ids: ['mkt_risk', 'us_chip', 'mkt_cot_oil'] };
+let riskData = null, riskCharts = [null, null, null, null];
+
 // ── 미국 물가 나우캐스트 (클리블랜드 연준) ─────────────────────────
 // BLS·BEA 공표 전에 그 달 물가를 매 영업일 추정한다. 값 자체보다 **매일 바뀐다는 것**
 // 이 핵심이라, 발표일까지의 빈티지 경로와 확정치와의 오차를 같이 본다.
@@ -13866,6 +13877,167 @@ function renderIrs() {
   // 이벤트를 새로 붙인다. 시나리오 상태(경로·커브·호가)는 모듈 안에 남아 있다.
   if (!box.querySelector('#irs_root')) { box.innerHTML = IRS_APP.HTML; IRS_APP.boot(); }
   else IRS_APP.render();
+}
+
+async function enterRisk() {
+  const got = await Promise.all(RISK.ids.map(id => loadIndicator(id).catch(() => null)));
+  if (!got[0]) { alert('시장 리스크 데이터가 없습니다. python fetch.py mkt_risk us_chip mkt_cot_oil 실행 필요.'); return; }
+  riskData = { mk: got[0], chip: got[1], cot: got[2] };
+  current = { id: RISK.id, name: RISK.name, freq: 'D', unit: '%·bp·계약',
+              updated_at: got[0].updated_at, series: [] };
+  view = 'risk';
+  document.getElementById('title').textContent = RISK.name;
+  document.getElementById('updatedAt').textContent = '데이터 갱신: ' + got[0].updated_at;
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('active', b.id === 'riskBtn'));
+  // 가로축 = 일별 시장 데이터 날짜. 월별(칩)·주간(COT)은 각 차트에서 따로 맞춘다.
+  const ds = new Set();
+  got[0].series.forEach(x => x.data.forEach(p => ds.add(p.d)));
+  periodDates = [...ds].sort();
+  const opts = periodDates.map(d => `<option value="${d}">${dateLabel(d)}</option>`).join('');
+  const sSel = document.getElementById('startSel'), eSel = document.getElementById('endSel');
+  sSel.innerHTML = opts; eSel.innerHTML = opts;
+  startD = periodDates[Math.max(0, periodDates.length - 790)];   // 기본 최근 3년 (하이일드 이력 길이)
+  endD = periodDates[periodDates.length - 1];
+  sSel.value = startD; eSel.value = endD;
+  refresh();
+}
+
+function renderRisk() {
+  const box = document.getElementById('retailWrap');
+  const { mk, chip, cot } = riskData;
+  const M = (ind, n) => { const x = ind && ind.series.find(y => baseName(y.name) === n);
+    return x ? new Map(x.data.map(p => [p.d, p.v])) : new Map(); };
+  const BOAS = M(mk, '하이일드 B등급 OAS'), HOAS = M(mk, '하이일드 OAS');
+  const BY = M(mk, '하이일드 B등급 금리'), HY = M(mk, '하이일드 금리');
+  const C102 = M(mk, '미국채 10-2년'), SPX = M(mk, 'S&P500'), WTI = M(mk, 'WTI');
+  const NET = M(cot, '원유 투기 순포지션');
+  const bp = m => new Map([...m].map(([d, v]) => [d, Math.round(v * 1000) / 10]));   // % → bp
+  const BOASb = bp(BOAS), HOASb = bp(HOAS), C102b = bp(C102);
+  // 칩플레이션: 지수 기준연도가 달라 전년동월비(%)로 비교
+  const CH = [['수입물가 컴퓨터·주변기기·반도체', '#c0392b'], ['수입물가 반도체', '#e8930c'],
+              ['PPI 전자부품', '#1a4fa0'], ['CPI 컴퓨터·주변기기', '#1a2b4a']];
+  const yoy = n => { const x = chip && chip.series.find(y => baseName(y.name) === n);
+    const out = new Map(); if (!x) return out;
+    const byYm = new Map(x.data.map(p => [p.d.slice(0, 7), p.v]));
+    x.data.forEach(p => { const y = +p.d.slice(0, 4) - 1, pv = byYm.get(y + p.d.slice(4, 7));
+      if (pv) out.set(p.d, Math.round((p.v / pv - 1) * 1000) / 10); });
+    return out; };
+  const CY = CH.map(([n]) => yoy(n));
+
+  const all = periodDates;
+  const cols = all.filter(inRange);
+  const use = cols.length > 2 ? cols : all;
+  const u0 = use[0], u1 = use[use.length - 1];
+  const keysOf = m => [...m.keys()].sort();
+  const lastOf = m => { const ks = keysOf(m); return ks.length ? [ks[ks.length - 1], m.get(ks[ks.length - 1])] : [null, null]; };
+  // 기준일에서 달력 기준 n일 전(그 이전 마지막 관측)
+  const ago = (m, d, days) => { if (!d) return null; const t = new Date(d + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() - days);
+    const lim = t.toISOString().slice(0, 10); const ks = keysOf(m).filter(k => k <= lim); return ks.length ? m.get(ks[ks.length - 1]) : null; };
+  // 백분위: 받은 이력 전체 중 현재값 이하 비율
+  const pct = (m, v) => { const a = [...m.values()]; return v == null || !a.length ? null : a.filter(x => x <= v).length / a.length * 100; };
+  const f1 = v => v == null ? '-' : v.toLocaleString('ko-KR', { maximumFractionDigits: 1, minimumFractionDigits: 1 });
+  const f2 = v => v == null ? '-' : v.toFixed(2);
+  const n0 = v => v == null ? '-' : Math.round(v).toLocaleString('ko-KR');
+  const sg = (v, f) => v == null ? '-' : (v > 0 ? '+' : '') + f(v);
+
+  let out = '<div style="font-size:12.5px;color:#8592a3;line-height:1.9;margin-bottom:12px">'
+    + '금융여건이 조여질 때 먼저 움직이는 네 가지를 한 화면에 모았습니다. '
+    + '<b>① 하이일드 스프레드·금리</b> — 차입 비용이 오르면 한계기업부터 흔들립니다. '
+    + '<b>② 10-2년 금리차 vs 주가</b> — 연준 긴축 우려가 커브를 누르고 위험자산을 함께 끌어내리는지. '
+    + '<b>③ 칩플레이션</b> — 반도체 가격이 수입물가 → 생산자물가 → 소비자물가로 번지는지 (물가 2차 경로). '
+    + '<b>④ 원유 투기 포지션</b> — 순매수가 바닥이면 유가 하락에 대한 베팅이 이미 쌓였다는 뜻입니다.<br>'
+    + '<span style="color:#c0392b">ICE BofA 하이일드 계열은 FRED 가 최근 3년(2023-12~)만 제공합니다.</span> '
+    + '백분위도 그 기간 기준이라 장기 비교로 보면 안 됩니다. 수집할 때마다 아카이브에 쌓여 길어집니다.</div>'
+    + '<div style="display:flex;gap:20px;flex-wrap:wrap;margin-bottom:14px">'
+    + [0, 1].map(i => `<div style="flex:1;min-width:340px"><div class="cchart" style="height:300px"><canvas id="rk${i}"></canvas></div></div>`).join('')
+    + '</div><div style="display:flex;gap:20px;flex-wrap:wrap;margin-bottom:14px">'
+    + [2, 3].map(i => `<div style="flex:1;min-width:340px"><div class="cchart" style="height:300px"><canvas id="rk${i}"></canvas></div></div>`).join('')
+    + '</div>';
+
+  // ── 현재 상태 표 ──
+  const row = (nm, m, fmt, unit, lv, pc = true, rel = false, monthly = false) => {
+    const [d, v] = lastOf(m);
+    const ch = days => { const p = ago(m, d, days); return v == null || p == null ? null : rel ? (v / p - 1) * 100 : v - p; };
+    const cu = rel ? '%' : unit;
+    return `<tr class="${lv === 0 ? 'lv0 sec-head' : 'lv1'}"><td style="padding-left:${8 + lv * 16}px">${nm}</td>`
+      + `<td>${d ? dateLabel(d) : '-'}</td><td style="font-weight:700">${fmt(v)}${unit === '%' ? '' : ''}</td>`
+      + [7, 30, 91].map(k => { const c = monthly && k === 7 ? null : ch(k); return `<td${c != null && c < 0 ? ' class="neg"' : ''}>${sg(c, rel ? f1 : fmt)}</td>`; }).join('')
+      + `<td>${pc ? (pct(m, v) == null ? '-' : pct(m, v).toFixed(0) + '%') : ''}</td></tr>`;
+  };
+  out += '<div class="block-title">현재 상태</div><div class="tscroll"><table class="data vlines"><thead><tr>'
+    + '<th>항목</th><th>기준일</th><th>현재</th><th>1주 변화</th><th>1개월</th><th>3개월</th><th>백분위 (보유 이력)</th></tr></thead><tbody>'
+    + '<tr class="lv0 sec-head"><td>크레딧</td><td colspan="6"></td></tr>'
+    + row('하이일드 B등급 OAS (bp)', BOASb, f1, 'bp', 1)
+    + row('하이일드 OAS (bp)', HOASb, f1, 'bp', 1)
+    + row('하이일드 B등급 금리 (%)', BY, f2, '%', 1)
+    + row('하이일드 금리 (%)', HY, f2, '%', 1)
+    + '<tr class="lv0 sec-head"><td>커브·주식</td><td colspan="6"></td></tr>'
+    + row('미국채 10-2년 (bp)', C102b, f1, 'bp', 1)
+    + row('S&P500 (변화는 %)', SPX, n0, 'pt', 1, true, true)
+    + '<tr class="lv0 sec-head"><td>칩플레이션 (전년동월비 %, 변화는 %p)</td><td colspan="6"></td></tr>'
+    + CH.map(([n], i) => row(n, CY[i], f1, '%p', 1, true, false, true)).join('')
+    + '<tr class="lv0 sec-head"><td>원유</td><td colspan="6"></td></tr>'
+    + row('원유 투기 순포지션 (계약)', NET, n0, '계약', 1)
+    + row('WTI (달러, 변화는 %)', WTI, f2, '달러', 1, true, true)
+    + '</tbody></table></div>'
+    + '<div style="font-size:12px;color:#8592a3;margin-top:6px;line-height:1.8">'
+    + '변화는 기준일에서 달력 7·30·91일 전의 마지막 관측과 비교합니다. 칩플레이션은 월별이라 1주 변화는 비웁니다. 수입물가·CPI 는 2025-10 값이 없어(미 연방정부 셧다운으로 미공표) 2026-10 전년비가 비어 있습니다. '
+    + 'CFTC 는 NYMEX WTI 의 비상업(투기) 롱 − 숏, 화요일 기준·금요일 공표입니다. '
+    + '수입물가는 BLS 최종용도(IR213·IR21320), PPI 전자부품은 WPU1178, CPI 는 원계열(CUUR0000SEEE01)입니다 — '
+    + '리포트(블룸버그)의 계열과 달라 수준이 다를 수 있습니다.</div>';
+  box.innerHTML = out;
+
+  riskCharts.forEach(c => c && c.destroy());
+  riskCharts = [null, null, null, null];
+  const xT = { maxTicksLimit: 9, font: { size: 10 },
+    callback: function (v) { return dateLabel(this.getLabelForValue(v)); } };
+  const mk2 = (i, title, labels, sets, y2opt, yopt) => new Chart(box.querySelector('#rk' + i), {
+    plugins: [LINE_POP],
+    data: { labels, datasets: sets },
+    options: { responsive: true, maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: { legend: { position: 'bottom', labels: { font: { size: 10.5 }, boxWidth: 11 } },
+        title: { display: true, font: { size: 13 }, text: title },
+        tooltip: { itemSort: (a, b) => a.datasetIndex - b.datasetIndex,
+          callbacks: { title: it => dateLabel(it[0].label),
+            label: it => ` ${it.dataset.label}: ${it.parsed.y == null ? '-' : it.parsed.y.toLocaleString('ko-KR', { maximumFractionDigits: 2 })}` } } },
+      scales: { x: { ticks: xT },
+        y: { ticks: { font: { size: 10 } }, grid: { color: c => c.tick.value === 0 ? '#33333388' : '#eee' }, ...(yopt || {}) },
+        ...(y2opt === false ? {} : { y2: { position: 'right', grid: { drawOnChartArea: false },
+              ticks: { font: { size: 10 } }, ...(y2opt || {}) } }) } },
+  });
+  const line = (labels, nm, col, m, ax, pop, w, dash) => ({ type: 'line', label: nm,
+    data: labels.map(d => m.get(d) ?? null), borderColor: col, backgroundColor: col,
+    yAxisID: ax, borderWidth: w || (pop ? 2.4 : 1.6), pointRadius: 0, pointHitRadius: 8,
+    borderDash: dash, tension: .1, spanGaps: true, pop: !!pop });
+
+  // ① 하이일드
+  riskCharts[0] = mk2(0, '하이일드 OAS (bp, 좌) · 절대금리 (%, 우)', use, [
+    line(use, 'B등급 OAS', '#c0392b', BOASb, 'y', true),
+    line(use, '하이일드 OAS', '#e8930c', HOASb, 'y'),
+    line(use, 'B등급 금리 (우)', '#1a4fa0', BY, 'y2', false, 1.6, [5, 3]),
+    line(use, '하이일드 금리 (우)', '#7fb2e5', HY, 'y2', false, 1.4, [5, 3]),
+  ]);
+  // ② 10-2 vs S&P
+  riskCharts[1] = mk2(1, '미국채 10-2년 (bp, 좌) · S&P500 (우)', use, [
+    line(use, '미국채 10-2년', '#1a4fa0', C102b, 'y', true),
+    line(use, 'S&P500 (우)', '#8592a3', SPX, 'y2', false, 1.4),
+  ]);
+  // ③ 칩플레이션 — 월별 축 (기간 선택기의 시작·끝 달로 자름)
+  const mset = new Set(); CY.forEach(m => m.forEach((v, d) => mset.add(d)));
+  let mcols = [...mset].sort().filter(d => d.slice(0, 7) >= (u0 || '').slice(0, 7) && d.slice(0, 7) <= (u1 || '9999').slice(0, 7));
+  if (mcols.length < 3) mcols = [...mset].sort().slice(-36);
+  riskCharts[2] = mk2(2, '칩플레이션 — 전년동월비 (%)', mcols,
+    CH.map(([n, col], i) => line(mcols, n, col, CY[i], 'y', i === 0, i === 0 ? 2.4 : 1.7)), false);
+  // ④ 원유 포지션 — 주간 막대를 일별 축의 같은(또는 직후) 날에 얹는다
+  const netOnAxis = new Map();
+  keysOf(NET).forEach(d => { const x = use.find(u => u >= d); if (x && !netOnAxis.has(x)) netOnAxis.set(x, NET.get(d)); });
+  riskCharts[3] = mk2(3, '원유 투기 순포지션 (계약, 좌) · WTI (달러, 우)', use, [
+    { type: 'bar', label: '투기 순포지션', data: use.map(d => netOnAxis.get(d) ?? null),
+      backgroundColor: use.map(d => (netOnAxis.get(d) ?? 0) >= 0 ? 'rgba(26,79,160,0.65)' : 'rgba(176,32,28,0.55)'),
+      borderWidth: 0, barThickness: 3, yAxisID: 'y', order: 2 },
+    Object.assign(line(use, 'WTI (우)', '#c0392b', WTI, 'y2', true), { order: 1 }),
+  ]);
 }
 
 async function enterYen() {
@@ -18913,6 +19085,12 @@ document.getElementById('endSel').onchange = e => {
       if (item.id === 'mkt_yen') {    // 엔캐리 → 전용 화면
         const b = document.createElement('button');
         b.id = 'yenBtn'; b.textContent = YEN.name; b.onclick = enterYen;
+        nav.appendChild(b);
+        return;
+      }
+      if (item.id === 'mkt_risk') {   // 시장 리스크 → 전용 화면 (하이일드·커브·칩플레이션·원유 포지션)
+        const b = document.createElement('button');
+        b.id = 'riskBtn'; b.textContent = RISK.name; b.onclick = enterRisk;
         nav.appendChild(b);
         return;
       }

@@ -121,6 +121,7 @@ const chkHas = (name, elId, needle) => {
   }
   await ev('enterTaylor()'); chk('테일러 준칙', 'retailWrap');
   await ev('enterYen()').catch(() => {}); chk('엔캐리', 'retailWrap');
+  await ev('enterRisk()').catch(() => {}); chk('시장 리스크', 'retailWrap');
   if (w.__MACRO__ && w.__MACRO__.us_nowcast) {
     await ev('enterNowcast()');
     for (const b of ['전년동월비', '전월비']) {

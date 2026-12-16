@@ -149,7 +149,9 @@ DOM id 는 전부 `irs_` 접두어이고 `$()` 가 접두어를 붙인다. 상�
 
 **최근 추가** — 자금흐름 계절성·월중 패턴·주간알림, 미국 PCE 시장기반·수요공급분해(Shapiro),
 미국 고용 노동이동(CPS flows)·고용압력(LMCI·임금추적기)·JOLTS 서브탭, 한국 고용 분석 패널
-(종합·산업별·연령별, MoM/YoY 토글), 엔캐리(미일 2년 금리차·VIX·CFTC 포지션).
+(종합·산업별·연령별, MoM/YoY 토글), 엔캐리(미일 2년 금리차·VIX·CFTC 포지션),
+시장 리스크(2026-12-16: 하이일드 B등급 OAS·금리, 10-2년 vs S&P500, 칩플레이션 전년비, CFTC 원유 포지션 —
+`mkt_risk`·`us_chip`·`mkt_cot_oil`. ICE BofA 계열은 FRED 가 최근 3년만 줘서 `--full` 금지).
 
 **되돌린 것** — 미국 PCE 품목별(`us_pce_items`)·미국 재정(`us_fiscal`/`us_debt`/`us_debt_cost`)
 삭제. `fetchers/treasury.py` 도 지웠다(미 재무부 Fiscal Data, 키 불필요 — 재정을 다시

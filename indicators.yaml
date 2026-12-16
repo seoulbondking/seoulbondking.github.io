@@ -1803,6 +1803,59 @@ indicators:
       contracts:
         "097741": 엔
 
+  # ── 시장 리스크 (전용 화면) — 크레딧·커브·주식·원유 포지션 ──────────────
+  #   ※ ICE BofA 하이일드 계열은 FRED 라이선스상 최근 3년만 내려준다(2023-12~).
+  #     merge_always 라 받은 날부터는 아카이브에 쌓인다 — --full 로 돌리면 3년으로 줄어드니 주의.
+  #   SP500 도 FRED 는 최근 10년만 준다.
+  - id: mkt_risk
+    name: 시장 리스크 (크레딧·커브·주식)
+    source: fred
+    unit: '%·pt·달러'
+    freq: D
+    start_year: 2000
+    merge_always: true
+    series_first: ["하이일드 B등급 OAS"]
+    params:
+      series:
+        BAMLH0A2HYB: 하이일드 B등급 OAS
+        BAMLH0A0HYM2: 하이일드 OAS
+        BAMLH0A2HYBEY: 하이일드 B등급 금리
+        BAMLH0A0HYM2EY: 하이일드 금리
+        T10Y2Y: 미국채 10-2년
+        SP500: S&P500
+        DCOILWTICO: WTI
+
+  # 칩플레이션 — 반도체 가격 상승이 수입물가 → 생산자물가 → 소비자물가로 번지는지.
+  #   지수 기준연도가 제각각이라 화면에서는 전년동월비(%)로만 비교한다. 원계열(NSA).
+  - id: us_chip
+    name: 칩플레이션 (수입물가·PPI·CPI)
+    source: fred
+    unit: 지수
+    freq: M
+    start_year: 2000
+    refetch_years: 2
+    series_first: ["수입물가 컴퓨터·주변기기·반도체"]
+    params:
+      series:
+        IR213: 수입물가 컴퓨터·주변기기·반도체
+        IR21320: 수입물가 반도체
+        WPU1178: PPI 전자부품
+        PCU334413334413: PPI 반도체 제조업
+        CUUR0000SEEE01: CPI 컴퓨터·주변기기
+
+  # WTI 원유 투기(비상업) 순포지션 — NYMEX WTI-PHYSICAL. 주간(화요일 기준).
+  - id: mkt_cot_oil
+    name: 원유 투기포지션 (CFTC)
+    source: cftc
+    unit: 계약
+    freq: W
+    start_year: 2006
+    merge_always: true
+    series_first: ["원유 투기 순포지션"]
+    params:
+      contracts:
+        "067651": 원유
+
   # PCE 수요·공급 분해 (SF 연준 Shapiro) — 물가 상승분이 수요 때문인지 공급 때문인지.
   #   품목별로 가격·수량의 '예상 밖 변화'가 같은 방향이면 수요, 반대면 공급,
   #   구분이 안 되면 모호. 셋을 더하면 PCE 인플레이션이 된다.

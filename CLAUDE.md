@@ -1,7 +1,9 @@
 # Macrobox — 한국·미국 거시경제 대시보드
 
-> 자매 플랫폼: **Yield Box**(국내 채권 금리·수급, `Desktop\클로드 프로젝트\플랫폼`, 자체 CLAUDE.md 있음).
-> 두 플랫폼 비교·공통 규칙은 `Desktop\클로드 프로젝트\플랫폼_통합요약.md`.
+> 위치: `Desktop\클로드 프로젝트\플랫폼\macrobox` (2026-12-16 `Desktop\Python\macro-dashboard` 에서 옮김).
+> .bat 은 자기 위치(`%~dp0`) 기준 상대경로라 폴더를 옮겨도 그대로 돈다 — 경로를 직접 적지 말 것.
+> 자매 플랫폼: **Yield Box**(국내 채권 금리·수급, 상위 폴더 `..\`, 자체 CLAUDE.md 있음).
+> 두 플랫폼 비교·공통 규칙은 `..\..\플랫폼_통합요약.md`.
 
 정적 웹 대시보드. 파이썬 수집기가 공공 API에서 데이터를 받아 `docs/data/*.json`(+ `.js`)로
 저장하고, 단일 파일 `docs/index.html`이 그걸 그린다. GitHub Pages로 배포.

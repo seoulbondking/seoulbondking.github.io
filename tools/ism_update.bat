@@ -17,7 +17,7 @@ REM  NOTE: keep this file ASCII only and never put a greater-than
 REM  sign in a REM line. A Korean file name plus an arrow here made
 REM  cmd truncate data\us_ism.csv on every run (2026-11-05).
 REM ---------------------------------------------------------------
-set PROJ=C:\Users\infomax\Desktop\Python\macro-dashboard
+for %%I in ("%~dp0..") do set "PROJ=%%~fI"
 cd /d "%PROJ%" || goto :fail
 set PYTHONIOENCODING=utf-8
 chcp 65001 >nul

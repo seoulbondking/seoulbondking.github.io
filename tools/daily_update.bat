@@ -9,7 +9,7 @@ REM  fetch.py output goes to the console so you can watch it live.
 REM  Status lines (start / fetch result / push result) also go to
 REM  tools\update.log - check there first when Pages data looks stale.
 REM ---------------------------------------------------------------
-set PROJ=C:\Users\infomax\Desktop\Python\macro-dashboard
+for %%I in ("%~dp0..") do set "PROJ=%%~fI"
 set LOG=%PROJ%\tools\update.log
 cd /d "%PROJ%" || exit /b 1
 

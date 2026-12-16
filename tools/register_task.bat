@@ -3,7 +3,7 @@ REM ---------------------------------------------------------------
 REM  Register Macrobox auto-update in Windows Task Scheduler.
 REM  Two runs per day: 09:00 and 16:00. Just double-click this file.
 REM ---------------------------------------------------------------
-set SCRIPT=C:\Users\infomax\Desktop\Python\macro-dashboard\tools\daily_update.bat
+set "SCRIPT=%~dp0daily_update.bat"
 
 echo.
 echo   Script   : %SCRIPT%

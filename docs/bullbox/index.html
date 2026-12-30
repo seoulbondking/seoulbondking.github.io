@@ -10,7 +10,7 @@
 :root{color-scheme:light;
 --bg:light-dark(#f4f6f9,#0e1512);--card:light-dark(#fff,#161f1b);--ink:light-dark(#222,#e4ebe7);--head:light-dark(#1a2b4a,#eef5f1);--mute:light-dark(#5d6878,#9aaaa2);
 --line:light-dark(#e3e7ee,#293530);--soft:light-dark(#f0f3f9,#1e2924);--act:light-dark(#0e6b4c,#5fcf9f);--actbg:light-dark(#e5f3ec,#183a2c);--onact:light-dark(#fff,#08130e);
---up:light-dark(#c8202f,#ff7480);--down:light-dark(#1a5fc4,#74a9ff);--msg:light-dark(#f5f8f7,#1b2621)}
+--up:light-dark(#c8202f,#ff7480);--down:light-dark(#1a5fc4,#74a9ff);--msg:light-dark(#f5f8f7,#1b2621);--fr:light-dark(#7a4fd0,#9d7cf0);--og:light-dark(#b86a00,#c47a14)}
 :root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;margin:0;padding:0}
 body{font:14.5px/1.65 "Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif;background:var(--bg);color:var(--ink);word-break:keep-all;overflow-wrap:anywhere}
@@ -70,10 +70,23 @@ input,select{min-height:38px;padding:6px 11px;border:1px solid var(--line);borde
 .cats .card{padding:14px 10px 8px;scroll-margin-top:70px}.cats h3{padding:0 10px;margin-bottom:4px}
 .firm{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;align-items:center;padding:7px 10px;min-height:44px;border-radius:8px;color:inherit;text-decoration:none;border-top:1px solid var(--line)}
 .firm:hover{background:var(--soft)}.firm b{font-size:14.5px}.firm span{grid-row:2;color:var(--mute);font-size:12.5px;line-height:1.45}.firm i{font-style:normal;grid-row:1/3;grid-column:2;font-size:12.5px;color:var(--act);font-weight:700;white-space:nowrap}.firm i.z{color:var(--mute);font-weight:400}
+.fl .lead{border:0;padding:0 0 8px;font-size:15px}
+.ftab{width:100%;border-collapse:collapse;font-size:13.5px;font-variant-numeric:tabular-nums}.ftab th,.ftab td{padding:6px 8px;text-align:right;border-top:1px solid var(--line);white-space:nowrap}
+.ftab th{color:var(--mute);font-weight:600;font-size:12.5px}.ftab tr>:first-child{text-align:left}.ftab tbody th{color:var(--ink);font-size:13.5px}.ftab thead th{border-top:0}
+.key{display:inline-block;width:12px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}.key.fr{background:var(--fr)}.key.og{background:var(--og)}
+.plot{position:relative;margin-top:16px}.plot h4{font-size:13px;color:var(--head);margin-bottom:2px}.plot .lg{font-size:12.5px;display:flex;gap:16px;margin-bottom:4px}
+.plot svg{display:block;width:100%;height:210px;outline-offset:2px}.plot text{fill:var(--mute);font-size:11.5px}.plot .g{stroke:var(--line)}.plot .z{stroke:var(--mute)}.plot path{fill:none;stroke-width:2;stroke-linejoin:round}
+.plot .fr{stroke:var(--fr)}.plot .og{stroke:var(--og)}.plot circle{fill:var(--card);stroke-width:2}
+.tip{position:absolute;top:44px;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:12.5px;box-shadow:0 2px 10px rgba(20,40,80,.14);white-space:nowrap;font-variant-numeric:tabular-nums}.tip b{display:block}
+.scroll{overflow-x:auto}.fl details{margin-top:12px}.fl summary{cursor:pointer;color:var(--act);font-size:13.5px;min-height:36px;display:flex;align-items:center}
+.rank{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:14px;align-items:start}.rank .card{margin:0;padding:16px 12px 10px}.rank h3{padding:0 8px}
+.rk{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:7px 8px;min-height:44px;border-top:1px solid var(--line);color:inherit;text-decoration:none;align-items:center;border-radius:6px}.rk:hover{background:var(--soft)}
+.rk b{font-size:14px}.rk small{color:var(--mute);font-size:12px;font-weight:400;margin-left:6px;white-space:nowrap}.rk .b{grid-column:1/-1;height:5px}.rk .b i{display:block;height:5px;border-radius:0 3px 3px 0;min-width:2px}
 .ctl,.act{display:flex;flex-wrap:wrap;gap:8px}.act{margin-top:14px}.act:empty{display:none}.stat{color:var(--mute);font-size:13px;margin-top:8px}
 #foot{color:var(--mute);font-size:12.5px;margin-top:22px}
 .lock{max-width:380px;margin:60px auto;text-align:center}.lock form{display:flex;gap:8px;justify-content:center;margin:12px 0}.lock label{font-size:13px}
 [hidden]{display:none!important}
+@media(max-width:480px){.ftab th,.ftab td{padding:6px 4px;font-size:12.5px}}
 @media(max-width:1000px){.cols{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:760px){.layout{display:block}nav{width:auto;display:flex;overflow-x:auto;padding:6px 10px;border:0;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5;scrollbar-width:none}nav b{display:none}nav a{padding:10px 13px;min-height:44px;margin:0}
 header{padding:8px 16px}main{padding:14px 16px 40px}.search{margin:0;width:100%}.search input{flex:1;width:auto;min-width:0}input,select{font-size:16px;min-height:44px}.btn,.more,.mode button{min-height:44px}.chart{grid-template-columns:1fr;gap:14px}.bar{min-height:34px}}
@@ -100,7 +113,7 @@ const $=i=>document.getElementById(i);
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 const get=f=>fetch(f,{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error(r.status);return r.json()});
 const btn=(x,fn,c='btn')=>{const b=el('button',c,x);b.type='button';b.addEventListener('click',fn);return b};
-let S,posts=[],by=new Map,older=null,hasOlder=false,ready;
+let S,FL=null,posts=[],by=new Map,older=null,hasOlder=false,ready;
 const add=a=>{posts=posts.concat(a);for(const p of a)by.set(p.id,p)};
 const loadOlder=()=>older||(older=get('posts-older.json').then(a=>{add(a);hasOlder=true},e=>{older=null;throw e}));
 const link=(u,x)=>{const a=el('a','',x||u);a.href=u;a.target='_blank';a.rel='noopener noreferrer';return a};
@@ -150,6 +163,62 @@ function modes(s){const m=[['sum','요약'],...(s.groups.length?[['co','기업']
 function firms(s,at){
  const g=el('div','cats');for(const c of s.groups){const d=card(c.t);for(const f of c.f)d.append(firmRow(f,f.b));g.append(d);if(c.t===at)requestAnimationFrame(()=>d.scrollIntoView({block:'start'}))}
  return [g,el('p','stat','기업마다 대표 사업을 기준으로 나눴고, 메시지 수는 이번에 모은 글에서 이름이 나온 횟수입니다. 추천 순위가 아닙니다.')]}
+/* 종목별 외국인·기관 수급 (tools/bull_flow.py 가 만든 bull_flow.enc). 금액은 억원, 빈 날은 null */
+const WHO=[['frgn','외국인'],['orgn','기관'],['prsn','개인']];
+const eok=x=>{const a=Math.abs(x),s=x>0?'+':x<0?'−':'';return a>=1e4?s+(a/1e4).toFixed(2)+'조':s+(a>=10?Math.round(a).toLocaleString():a.toFixed(1).replace('.0',''))+'억'};
+const cell=(t,x)=>el(t,'num '+(x>0?'u':x<0?'d':''),x==null?'-':eok(x));
+const sumN=(a,n)=>{const v=a.slice(-n).filter(x=>x!=null);return v.length?v.reduce((p,c)=>p+c,0):null};
+const streak=a=>{let n=0;for(let i=a.length-1;i>=0&&a[i]!=null&&a[i]&&(a[i]>0)===(a[a.length-1]>0);i--)n++;return a.at(-1)>0?n:-n};
+const run=n=>n?(Math.abs(n)>1?Math.abs(n)+'일 연속':'하루')+' '+(n>0?'순매수':'순매도'):'매매 없음';
+const md=d=>d.slice(5).replace('-','.');
+function flowCard(n){
+ const f=FL&&FL.firms[n];if(!f)return null;
+ const c=card('외국인·기관 수급','fl'),D=FL.days;
+ c.append(el('p','lead','외국인 '+run(streak(f.frgn))+', 기관 '+run(streak(f.orgn))));
+ const P=[[1,md(D.at(-1))],[5,'5일'],[20,'20일'],[60,'60일']].filter(([k])=>k<=D.length||k===1);
+ const t=el('table','ftab'),h=el('tr'),b=el('tbody');h.append(el('th','','순매수'),...P.map(x=>el('th','',x[1])));t.append(el('thead'),b);t.tHead.append(h);
+ for(const [k,x] of WHO){const r=el('tr'),q=el('th');if(k!=='prsn')q.append(el('i','key '+(k==='frgn'?'fr':'og')));q.append(x);r.append(q,...P.map(p=>cell('td',sumN(f[k],p[0]))));b.append(r)}
+ const w=el('div','scroll');w.append(t);c.append(w,plot(f,D));
+ const d=el('details'),y=el('table','ftab'),yh=el('tr'),yb=el('tbody');yh.append(...['날짜','종가','외국인','기관','개인'].map(x=>el('th','',x)));y.append(el('thead'),yb);y.tHead.append(yh);
+ for(let i=D.length-1;i>=Math.max(0,D.length-20);i--){if(f.close[i]==null)continue;const r=el('tr');r.append(el('th','',md(D[i])),el('td','',f.close[i].toLocaleString()),...WHO.map(([k])=>cell('td',f[k][i])));yb.append(r)}
+ const s=el('div','scroll');s.append(y);d.append(el('summary','','최근 20일 일별로 보기'),s);c.append(d);
+ c.append(el('p','stat','한국투자증권 자료, 한국거래소 체결분 기준. '+md(D.at(-1))+' 마감까지이며 당일 값은 다음 날 오전에 다시 확인해 고칩니다.'));return c}
+function plot(f,D){
+ const NS='http://www.w3.org/2000/svg',sv=(t,a,x)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(x!=null)e.textContent=x;return e};
+ const cum=a=>{let s=0;return a.map(x=>s+=x||0)},L=[['fr','외국인',cum(f.frgn)],['og','기관',cum(f.orgn)]];
+ const box=el('div','plot'),lg=el('div','lg'),svg=sv('svg',{role:'img',tabindex:0,'aria-label':'최근 '+D.length+'일 누적 순매수. 외국인 '+eok(L[0][2].at(-1))+', 기관 '+eok(L[1][2].at(-1))}),tip=el('div','tip');tip.hidden=true;
+ for(const [k,x] of L){const s=el('span');s.append(el('i','key '+k),x);lg.append(s)}
+ box.append(el('h4','',D.length+'일 누적 순매수 ('+md(D[0])+'부터)'),lg,svg,tip);
+ const all=[0,...L[0][2],...L[1][2]];let lo=Math.min(...all),hi=Math.max(...all);if(hi===lo)hi=lo+1;
+ const raw=(hi-lo)/4,m=10**Math.floor(Math.log10(raw)),st=[1,2,5,10].map(x=>x*m).find(x=>x>=raw);lo=Math.floor(lo/st)*st;hi=Math.ceil(hi/st)*st;
+ let W=0,X,cur;const H=210,l=58,r=10,T=8,B=22,Y=v=>T+(hi-v)/(hi-lo)*(H-T-B);
+ const draw=()=>{const w=svg.clientWidth;if(!w||w===W)return;W=w;svg.setAttribute('viewBox',`0 0 ${W} ${H}`);X=i=>l+(D.length>1?i/(D.length-1):0)*(W-l-r);svg.replaceChildren();
+  for(let v=lo;v<=hi+st/2;v+=st){const z=Math.abs(v)<st/2;svg.append(sv('line',{class:z?'z':'g',x1:l,x2:W-r,y1:Y(v),y2:Y(v)}),sv('text',{x:l-6,y:Y(v)+4,'text-anchor':'end'},z?'0':eok(v)))}
+  const n=W<500?3:5;for(let k=0;k<n;k++){const i=Math.round(k*(D.length-1)/(n-1));svg.append(sv('text',{x:X(i),y:H-4,'text-anchor':k?k===n-1?'end':'middle':'start'},md(D[i])))}
+  for(const [k,,a] of L)svg.append(sv('path',{class:k,d:a.map((v,i)=>(i?'L':'M')+X(i).toFixed(1)+' '+Y(v).toFixed(1)).join('')}));
+  cur=sv('g',{});svg.append(cur)};
+ let at=D.length-1;const show=i=>{at=Math.max(0,Math.min(D.length-1,i));const x=X(at);cur.replaceChildren(sv('line',{class:'z',x1:x,x2:x,y1:T,y2:H-B}),...L.map(([k,,a])=>sv('circle',{class:k,cx:x,cy:Y(a[at]),r:4})));
+  tip.replaceChildren(el('b','',md(D[at])),...L.map(([k,n,a])=>{const d=el('div'),v=f[k==='fr'?'frgn':'orgn'][at];d.append(el('i','key '+k),n+' 누적 '+eok(a[at])+', 당일 '+(v==null?'-':eok(v)));return d}));
+  tip.hidden=false;tip.style.left=Math.max(0,Math.min(W-tip.offsetWidth,x>W/2?x-tip.offsetWidth-12:x+12))+'px'};
+ const hide=()=>{tip.hidden=true;cur.replaceChildren()};
+ for(const e of ['pointermove','pointerdown'])svg.addEventListener(e,e=>show(Math.round((e.clientX-svg.getBoundingClientRect().left-l)/(W-l-r)*(D.length-1))));
+ svg.addEventListener('pointerleave',hide);svg.addEventListener('blur',hide);
+ svg.addEventListener('keydown',e=>{const s={ArrowLeft:-1,ArrowRight:1}[e.key];if(s){e.preventDefault();show(tip.hidden?D.length-1:at+s)}});
+ new ResizeObserver(()=>{W=0;if(!cur)return draw();hide();draw()}).observe(box);requestAnimationFrame(draw);return box}
+let who='frgn',span=1;
+function flowRank(){
+ const v=$('view'),D=FL.days;mark('flow');$('ttl').textContent='수급 순위';$('mode').hidden=true;
+ const seg=(o,on,set,lab)=>{const g=el('div','mode');g.setAttribute('role','group');g.setAttribute('aria-label',lab);for(const [k,x] of o){const b=btn(x,()=>{set(k);flowRank()},'');b.setAttribute('aria-pressed',on===k);g.append(b)}return g};
+ const ctl=el('div','ctl');ctl.append(seg([['frgn','외국인'],['orgn','기관'],['both','둘 합계']],who,k=>who=k,'투자자'),seg([[1,'하루'],[5,'5일'],[20,'20일']],span,k=>span=k,'기간'));
+ const R=[];for(const n in FL.firms){const f=FL.firms[n],a=who==='both'?f.frgn.map((x,i)=>x==null||f.orgn[i]==null?null:x+f.orgn[i]):f[who],s=sumN(a,span);if(s!=null)R.push({n,s,k:streak(a),z:sumN(a,Math.abs(streak(a))||1)})}
+ const nm={frgn:'외국인',orgn:'기관',both:'외국인·기관 합계'}[who];
+ const box=(t,L,val)=>{const c=card(t),mx=Math.max(...L.map(x=>Math.abs(val(x))),1e-9);if(!L.length)c.append(el('p','stat','해당 종목이 없습니다.'));
+  for(const x of L){const y=val(x),a=el('a','rk');a.href='#co='+encodeURIComponent(x.n);const b=el('b','',x.n);if(Math.abs(x.k)>1)b.append(el('small','',run(x.k)));
+   const w=el('span','b'),i=el('i',y>0?'u':'d');i.style.width=Math.abs(y)/mx*100+'%';w.append(i);a.append(b,cell('span',y),w);c.append(a)}return c};
+ const by=R.slice().sort((a,b)=>b.s-a.s),g=el('div','rank mt');
+ g.append(box(nm+' 순매수 상위',by.filter(x=>x.s>0).slice(0,15),x=>x.s),box(nm+' 순매도 상위',by.filter(x=>x.s<0).reverse().slice(0,15),x=>x.s),
+  box(nm+' 연속 순매수 (연속 기간 합계)',R.filter(x=>x.k>=3).sort((a,b)=>b.k-a.k||b.z-a.z).slice(0,15),x=>x.z));
+ v.replaceChildren(ctl,g,el('p','stat',(span>1?md(D.at(-Math.min(span,D.length)))+'~':'')+md(D.at(-1))+' 기준. Bull Box에 있는 국내 상장사 '+Object.keys(FL.firms).length+'곳 안에서의 순위이고, 금액 기준이라 큰 회사가 위에 오기 쉽습니다. 추천 순위가 아닙니다.'))}
 function firm(n){
  const hits=[];let F;for(const s of S.sectors)for(const c of s.groups)for(const f of c.f)if(f.n===n){F=f;hits.push([s,c])}
  if(!F)return sector('market');
@@ -157,7 +226,7 @@ function firm(n){
  const c=card();c.append(el('p','lead',F.b),el('p','stat','분류: '+hits.map(([a,b])=>a.name+' > '+b.t).join(', ')));
  for(const x of S.sectors)for(const t of x.topics)if(t.g.includes(F.i)){const e=topic(t);e.firstChild.textContent=x.name+', '+t.tag;c.append(e)}
  const back=el('div','act');back.append(btn(s.name+' 기업 목록으로',()=>{mode='co';location.hash=s.id}));c.append(back);
- v.replaceChildren(c,feed(n+' 메시지',p=>(p.g||[]).includes(F.i),'',true))}
+ v.replaceChildren(c,...[flowCard(n)].filter(Boolean),feed(n+' 메시지',p=>(p.g||[]).includes(F.i),'',true))}
 function sector(id){
  const s=S.sectors.find(x=>x.id===id)||S.sectors[0],v=$('view');cur=s.id;mark(s.id);$('ttl').textContent=s.name;$('mode').hidden=false;modes(s);
  if(mode==='co'){v.replaceChildren(...firms(s));return}
@@ -178,7 +247,7 @@ function search(q){
 function route(){let h=location.hash.slice(1),q='';
  if(h.startsWith('co=')){$('q').value='';let n='';try{n=decodeURIComponent(h.slice(3))}catch{}return firm(n)}
  if(h.startsWith('q=')){try{q=decodeURIComponent(h.slice(2)).trim()}catch{}}
- $('q').value=q;q?search(q):sector(h)}
+ $('q').value=q;q?search(q):h==='flow'&&FL?flowRank():sector(h)}
 $('sf').addEventListener('submit',e=>{e.preventDefault();const q=$('q').value.trim();if(S)location.hash=q?'q='+encodeURIComponent(q):cur});
 function chart(){
  const lo=-6,hi=28,P=x=>(x-lo)/(hi-lo)*100,c=card('','chart');
@@ -192,14 +261,18 @@ const root=document.documentElement;if(ls.get('sb:theme'))root.dataset.theme=ls.
 $('theme').addEventListener('click',()=>{root.dataset.theme=root.dataset.theme==='dark'?'light':'dark';ls.set('sb:theme',root.dataset.theme)});
 /* 웹 배포판은 data.enc 하나만 올린다.
    비밀번호 → PBKDF2-SHA256 → 개인키(P-256) 잠금 해제 → ECDH + HKDF-SHA256 → AES-256-GCM, 본문은 gzip */
+let PK;
+async function open2(enc,info){
+ const c=crypto.subtle,b=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+ const z=await c.importKey('raw',await c.deriveBits({name:'ECDH',public:await c.importKey('raw',b(enc.eph),{name:'ECDH',namedCurve:'P-256'},false,[])},PK,256),'HKDF',false,['deriveKey']);
+ const k=await c.deriveKey({name:'HKDF',hash:'SHA-256',salt:b(enc.eph),info:new TextEncoder().encode(info)},z,{name:'AES-GCM',length:256},false,['decrypt']);
+ const gz=await c.decrypt({name:'AES-GCM',iv:b(enc.div)},k,b(enc.ct));
+ return JSON.parse(await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).text())}
 async function decrypt(enc,pw){
  const c=crypto.subtle,b=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)),E={name:'ECDH',namedCurve:'P-256'},km=await c.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);
  const w=await c.deriveKey({name:'PBKDF2',salt:b(enc.salt),iterations:enc.iter,hash:'SHA-256'},km,{name:'AES-GCM',length:256},false,['decrypt']);
- const pk=await c.importKey('pkcs8',await c.decrypt({name:'AES-GCM',iv:b(enc.iv)},w,b(enc.priv)),E,false,['deriveBits']);
- const z=await c.importKey('raw',await c.deriveBits({name:'ECDH',public:await c.importKey('raw',b(enc.eph),E,false,[])},pk,256),'HKDF',false,['deriveKey']);
- const k=await c.deriveKey({name:'HKDF',hash:'SHA-256',salt:b(enc.eph),info:new TextEncoder().encode('bullbox')},z,{name:'AES-GCM',length:256},false,['decrypt']);
- const gz=await c.decrypt({name:'AES-GCM',iv:b(enc.div)},k,b(enc.ct));
- return JSON.parse(await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).text())}
+ PK=await c.importKey('pkcs8',await c.decrypt({name:'AES-GCM',iv:b(enc.iv)},w,b(enc.priv)),E,false,['deriveBits']);
+ return open2(enc,'bullbox')}
 async function unlock(enc){
  for(const k of ['sb:pw','rdb:pw']){const p=ls.get(k);if(p)try{return await decrypt(enc,p)}catch{}}
  return new Promise(done=>{const c=card('비밀번호를 입력하세요','lock'),f=el('form'),i=el('input'),m=el('p','stat'),l=el('label'),k=el('input');
@@ -209,13 +282,15 @@ async function unlock(enc){
 function start(){
  const m=S.meta;$('asof').textContent=when(m.to)+' 기준, '+m.ch+'개 채널';
  $('foot').textContent='텔레그램 채널 '+m.ch+'곳의 글 '+m.n.toLocaleString()+'건을 정리했습니다. 채널 글의 사실 여부는 공시나 기사 원문과 대조하지 않았습니다. 섹터 분류는 단어 기준이라 어긋난 글이 섞일 수 있습니다. CP·전단채·CD 등 단기 호가와 발행내역 '+m.quote.toLocaleString()+'건, 글 없는 첨부 '+m.empty.toLocaleString()+'건은 뺐습니다. 투자 권유가 아닙니다.';
- for(const [g,ids] of GROUP){$('nav').append(el('b','',g));for(const id of ids){const s=S.sectors.find(x=>x.id===id);if(!s)continue;const a=el('a','',s.name);a.href='#'+id;$('nav').append(a)}}
+ for(const [g,ids] of GROUP){$('nav').append(el('b','',g));for(const id of ids){const s=S.sectors.find(x=>x.id===id);if(!s)continue;const a=el('a','',s.name);a.href='#'+id;$('nav').append(a)}
+  if(FL&&g==='시장'){const a=el('a','','수급 순위');a.href='#flow';$('nav').append(a)}}
  route();addEventListener('hashchange',()=>{route();scrollTo(0,0)})}
 (async()=>{
  let enc=null;
- try{if(location.hostname.endsWith('github.io'))throw 0;[S]=await get('summary.json');ready=get('posts-recent.json').then(add);ready.catch(()=>{})}
+ try{if(location.hostname.endsWith('github.io'))throw 0;[S]=await get('summary.json');ready=get('posts-recent.json').then(add);ready.catch(()=>{});FL=await get('flow.json').catch(()=>null)}
  catch{try{enc=await get('data.enc')}catch{$('view').textContent='자료를 불러오지 못했습니다. 새로고침해 주세요.';return}
-  const d=await unlock(enc);S=d.summary;add(d.posts);hasOlder=true;ready=Promise.resolve()}
+  const fe=get('../data/bull_flow.enc').catch(()=>null),d=await unlock(enc);try{const e=await fe;if(e)FL=await open2(e,'bullflow')}catch{}
+  S=d.summary;add(d.posts);hasOlder=true;ready=Promise.resolve()}
  start()})();
 }
 </script>

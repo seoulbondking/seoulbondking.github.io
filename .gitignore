@@ -10,3 +10,7 @@ tools/fetch.out
 
 # Excel 이 파일을 열어 둘 때 만드는 잠금 파일
 ~$*
+
+# Bull Box 수급 보관분 (평문)
+data/bull_flow.json
+data/bull_flow.tmp

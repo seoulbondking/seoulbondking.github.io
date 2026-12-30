@@ -465,6 +465,14 @@ def main():
     write_alert_tail(all_indicators)
     write_releases(last_dates)
 
+    # Bull Box 종목별 수급 (.env 에 KIS 키가 있을 때만). 실패해도 매크로박스 수집 결과에는 영향이 없다
+    if not only:
+        try:
+            from tools import bull_flow
+            bull_flow.run(["--full"] if force_full else [])
+        except Exception as e:
+            print(f"[fail] bull_flow: {type(e).__name__} {e}")
+
     if failures:
         print(f"\n⚠ 실패한 지표: {failures}")
         print("  (기존 데이터는 그대로 유지됩니다. 국내 API가 해외 IP를 차단하면"

@@ -64,6 +64,12 @@ input,select{min-height:38px;padding:6px 11px;border:1px solid var(--line);borde
 .side li{padding:8px 0;border-bottom:1px solid var(--line);font-size:13.5px}.side li:last-child{border:0;padding-bottom:0}
 .side li b{display:block}.side li span{color:var(--mute);font-size:13px}
 .cal li{display:grid;grid-template-columns:4.6em 1fr;gap:6px}.cal b{font-variant-numeric:tabular-nums}.cal li span{color:var(--ink)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
+.chips button{min-height:36px;padding:4px 13px;border:1px solid var(--line);border-radius:18px;background:var(--card);font-size:13px}.chips button:hover{background:var(--actbg);color:var(--act)}
+.cats{columns:280px;column-gap:14px}.cats .card,.cats .card+.card{margin:0 0 14px;break-inside:avoid}
+.cats .card{padding:14px 10px 8px;scroll-margin-top:70px}.cats h3{padding:0 10px;margin-bottom:4px}
+.firm{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;align-items:center;padding:7px 10px;min-height:44px;border-radius:8px;color:inherit;text-decoration:none;border-top:1px solid var(--line)}
+.firm:hover{background:var(--soft)}.firm b{font-size:14.5px}.firm span{grid-row:2;color:var(--mute);font-size:12.5px;line-height:1.45}.firm i{font-style:normal;grid-row:1/3;grid-column:2;font-size:12.5px;color:var(--act);font-weight:700;white-space:nowrap}.firm i.z{color:var(--mute);font-weight:400}
 .ctl,.act{display:flex;flex-wrap:wrap;gap:8px}.act{margin-top:14px}.act:empty{display:none}.stat{color:var(--mute);font-size:13px;margin-top:8px}
 #foot{color:var(--mute);font-size:12.5px;margin-top:22px}
 .lock{max-width:380px;margin:60px auto;text-align:center}.lock form{display:flex;gap:8px;justify-content:center;margin:12px 0}.lock label{font-size:13px}
@@ -138,21 +144,40 @@ const GROUP=[['시장',['market','credit','capital']],['기술',['semis','ai','r
 let mode='sum',cur='market';
 const mark=id=>{for(const a of $('nav').querySelectorAll('a')){const on=a.hash==='#'+id;if(on){a.setAttribute('aria-current','page');const n=$('nav');n.scrollLeft=a.offsetLeft-(n.clientWidth-a.offsetWidth)/2}else a.removeAttribute('aria-current')}};
 const card=(t,c='')=>{const d=el('section','card '+c);if(t)d.append(el('h3','',t));return d};
-function modes(){$('mode').replaceChildren(...[['sum','요약'],['msg','메시지']].map(([k,x])=>{const b=btn(x,()=>{mode=k;sector(cur)},'');b.setAttribute('aria-pressed',mode===k);return b}))}
+const firmRow=(f,sub)=>{const a=el('a','firm');a.href='#co='+encodeURIComponent(f.n);a.append(el('b','',f.n),el('span','',sub),el('i',f.c?'':'z',f.c?'메시지 '+f.c:'메시지 없음'));return a};
+function modes(s){const m=[['sum','요약'],...(s.groups.length?[['co','기업']]:[]),['msg','메시지']];if(mode==='co'&&!s.groups.length)mode='sum';
+ $('mode').replaceChildren(...m.map(([k,x])=>{const b=btn(x,()=>{mode=k;sector(cur)},'');b.setAttribute('aria-pressed',mode===k);return b}))}
+function firms(s,at){
+ const g=el('div','cats');for(const c of s.groups){const d=card(c.t);for(const f of c.f)d.append(firmRow(f,f.b));g.append(d);if(c.t===at)requestAnimationFrame(()=>d.scrollIntoView({block:'start'}))}
+ return [g,el('p','stat','기업마다 대표 사업을 기준으로 나눴고, 메시지 수는 이번에 모은 글에서 이름이 나온 횟수입니다. 추천 순위가 아닙니다.')]}
+function firm(n){
+ const hits=[];let F;for(const s of S.sectors)for(const c of s.groups)for(const f of c.f)if(f.n===n){F=f;hits.push([s,c])}
+ if(!F)return sector('market');
+ const s=(hits.find(x=>x[0].id===cur)||hits[0])[0],v=$('view');cur=s.id;mark(s.id);$('ttl').textContent=n;$('mode').hidden=true;
+ const c=card();c.append(el('p','lead',F.b),el('p','stat','분류: '+hits.map(([a,b])=>a.name+' > '+b.t).join(', ')));
+ for(const x of S.sectors)for(const t of x.topics)if(t.g.includes(F.i)){const e=topic(t);e.firstChild.textContent=x.name+', '+t.tag;c.append(e)}
+ const back=el('div','act');back.append(btn(s.name+' 기업 목록으로',()=>{mode='co';location.hash=s.id}));c.append(back);
+ v.replaceChildren(c,feed(n+' 메시지',p=>(p.g||[]).includes(F.i),'',true))}
 function sector(id){
- const s=S.sectors.find(x=>x.id===id)||S.sectors[0],v=$('view');cur=s.id;mark(s.id);$('ttl').textContent=s.name;$('mode').hidden=false;modes();
+ const s=S.sectors.find(x=>x.id===id)||S.sectors[0],v=$('view');cur=s.id;mark(s.id);$('ttl').textContent=s.name;$('mode').hidden=false;modes(s);
+ if(mode==='co'){v.replaceChildren(...firms(s));return}
  if(mode==='msg'){v.replaceChildren(feed('메시지 모아보기',p=>p.s.includes(s.id),'글'));return}
  const main=card();main.append(el('p','lead',s.lead),...s.topics.map(topic));
  const as=el('div'),c=card('추가로 확인할 것','side'),ul=el('ul');
  for(const k of s.checks){const li=el('li');li.append(el('b','',k.t),el('span','',k.why));ul.append(li)}c.append(ul);as.append(c);
  if(s.id==='market'){const k=card('다가오는 일정','side cal'),u=el('ul');for(const [d,x] of S.cal){const li=el('li');li.append(el('b','',d),el('span','',x));u.append(li)}k.append(u);as.append(k)}
- const g=el('div','cols');g.append(main,as);v.replaceChildren(g);if(s.id==='market'){g.classList.add('mt');v.prepend(chart())}}
+ const g=el('div','cols');g.append(main,as);v.replaceChildren(g);
+ if(s.groups.length){const ch=el('div','chips');for(const c of s.groups)ch.append(btn(c.t+' '+c.f.length,()=>{mode='co';modes(s);v.replaceChildren(...firms(s,c.t))},''));v.prepend(ch)}
+ if(s.id==='market'){g.classList.add('mt');v.prepend(chart())}}
 function search(q){
  const w=q.toLowerCase().split(/\s+/),v=$('view');mark('');$('ttl').textContent='‘'+q+'’ 검색';$('mode').hidden=true;
  const hit=t=>w.every(x=>t.toLowerCase().includes(x)),c=card('요약에서 찾은 것');let n=0;
  for(const s of S.sectors)for(const t of s.topics)if(hit(t.t+' '+t.b)){const e=topic(t);e.firstChild.textContent=s.name+', '+t.tag;c.append(e);n++}
- v.replaceChildren(...(n?[c]:[]),feed('메시지에서 찾은 것',p=>hit(p.x+' '+p.c),'',true))}
-function route(){let h=location.hash.slice(1),q='';if(h.startsWith('q=')){try{q=decodeURIComponent(h.slice(2)).trim()}catch{}}
+ const fc=card('기업','fs'),seen=new Set;for(const s of S.sectors)for(const g of s.groups)for(const f of g.f)if(!seen.has(f.n)&&hit(f.n+' '+f.b+' '+g.t)){seen.add(f.n);fc.append(firmRow(f,s.name+', '+f.b))}
+ v.replaceChildren(...(seen.size?[fc]:[]),...(n?[c]:[]),feed('메시지에서 찾은 것',p=>hit(p.x+' '+p.c),'',true))}
+function route(){let h=location.hash.slice(1),q='';
+ if(h.startsWith('co=')){$('q').value='';let n='';try{n=decodeURIComponent(h.slice(3))}catch{}return firm(n)}
+ if(h.startsWith('q=')){try{q=decodeURIComponent(h.slice(2)).trim()}catch{}}
  $('q').value=q;q?search(q):sector(h)}
 $('sf').addEventListener('submit',e=>{e.preventDefault();const q=$('q').value.trim();if(S)location.hash=q?'q='+encodeURIComponent(q):cur});
 function chart(){

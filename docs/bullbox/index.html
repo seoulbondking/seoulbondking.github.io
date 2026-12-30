@@ -98,7 +98,7 @@ header{padding:8px 16px}main{padding:14px 16px 40px}.search{margin:0;width:100%}
 {
 const $=i=>document.getElementById(i);
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
-const get=f=>fetch(f).then(r=>{if(!r.ok)throw Error(r.status);return r.json()});
+const get=f=>fetch(f,{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error(r.status);return r.json()});
 const btn=(x,fn,c='btn')=>{const b=el('button',c,x);b.type='button';b.addEventListener('click',fn);return b};
 let S,posts=[],by=new Map,older=null,hasOlder=false,ready;
 const add=a=>{posts=posts.concat(a);for(const p of a)by.set(p.id,p)};

@@ -127,7 +127,7 @@ def collect(names, start):
 
 
 def series(h):
-    """[(code, 시가, 종가, 거래대금(억), 외국인, 기관, 금융투자)] 을 공통 날짜 축에 맞춘다. 없는 날은 None."""
+    """[(code, 시가, 종가, 거래대금(억), 외국인, 기관, 금융투자, 개인, 투신, 사모, 연기금)] 을 공통 날짜 축에 맞춘다. 없는 날은 None."""
     days = sorted({d for e in h.values() for d in e["p"]})
     out, cut = [], 0
     for c, e in h.items():
@@ -150,7 +150,7 @@ def series(h):
         out.append((c, [p[d][0] if d in p and p[d][4] else None for d in days], [p[d][3] if d in p else None for d in days],
                     # 수정 종가 × 수정 거래량. 분할·병합이 있어도 곱은 그대로다
                     [p[d][3] * p[d][4] / 1e8 if d in p else None for d in days],
-                    *([g(d, i) for d in days] for i in (1, 2, 4))))
+                    *([g(d, i) for d in days] for i in (1, 2, 4, 3, 5, 6, 7))))
     return days, out, cut
 
 
@@ -179,7 +179,7 @@ def study(h):
     for kind in KINDS:
         for w in WIN:
             hit = [[[] for _ in range(D)] for _ in STATES]
-            for c, _, _, amt, fr, og, sc in S:
+            for c, _, _, amt, fr, og, sc, *_ in S:
                 inst = og if kind == "all" else [None if a is None or b is None else a - b for a, b in zip(og, sc)]
                 for t in range(w - 1, D):
                     a, f, i = amt[t - w + 1:t + 1], fr[t - w + 1:t + 1], inst[t - w + 1:t + 1]

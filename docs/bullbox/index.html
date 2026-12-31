@@ -189,7 +189,7 @@ function priceCard(n){
   top.append(el('span','',md(z.d)+' 종가, 최근 1년 '+F(Math.min(...yr.map(x=>x.l)))+' ~ '+F(Math.max(...yr.map(x=>x.h)))));
   const g=el('div','mode'),hold=el('div');g.setAttribute('role','group');g.setAttribute('aria-label','차트 기간');
   const draw=()=>{g.replaceChildren(...[[22,'1개월'],[65,'3개월'],[130,'6개월'],[260,'1년']].map(([k,x])=>{const b=btn(x,()=>{span2=k;draw()},'');b.setAttribute('aria-pressed',span2===k);return b}));hold.replaceChildren(candles(A,span2,F))};
-  draw();w.remove();c.append(top,g,hold,el('p','stat','한국투자증권 자료, 수정주가 일봉. '+(cur==='원'?'한국거래소 체결분 기준입니다.':'현지 거래일과 현지 통화 기준입니다.')+(B?'':' 지난달까지의 자료를 불러오지 못해 이번 달만 보입니다.')))});
+  draw();w.remove();c.append(top,g,hold,el('p','stat','한국투자증권 자료, 수정주가 일봉. '+(cur==='원'?'한국거래소 기준이고, 마지막 거래일 종가는 정규장 종가와 조금 다를 수 있습니다. 다음 거래일 자료를 받으면 정규장 종가로 바뀝니다.':'현지 거래일과 현지 통화 기준입니다.')+(B?'':' 지난달까지의 자료를 불러오지 못해 이번 달만 보입니다.')))});
  return c}
 function candles(A,N,F){
  const from=Math.max(0,A.length-N),V=A.slice(from),ma=k=>V.map((_,i)=>{const j=from+i;if(j<k-1)return null;let s=0;for(let q=j-k+1;q<=j;q++)s+=A[q].c;return s/k});

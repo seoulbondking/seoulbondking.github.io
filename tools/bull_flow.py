@@ -60,6 +60,8 @@ class Kis:
         self.key = os.environ["KIS_APP_KEY"].strip()
         self.sec = os.environ["KIS_APP_SECRET"].strip()
         self.gap = 1.05 if self.mock else 0.07
+        self.floor = self.gap
+        self.slowed = 0.0
         self.next = 0.0
         self.lock = threading.Lock()
         self.local = threading.local()
@@ -112,11 +114,17 @@ class Kis:
                 err = type(e).__name__
             else:
                 if j.get("rt_cd") == "0":
+                    with self.lock:                      # 잘 되면 조금씩 다시 빠르게
+                        self.gap = max(self.floor, self.gap * 0.995)
                     return j
                 err = f"{j.get('msg_cd')} {str(j.get('msg1', '')).strip()}"
                 if j.get("msg_cd") == "EGW00201":        # 초당 건수 초과 (신규 키는 한도가 더 낮을 수 있다)
+                    # 여러 스레드가 한꺼번에 걸려도 1초에 한 번만 늦춘다. 매번 곱했더니 간격이 1.1초로
+                    # 굳어 첫 수집에 25분이 걸렸다 (2026-12-31)
                     with self.lock:
-                        self.gap = min(self.gap * 1.3, 1.1)
+                        if time.time() - self.slowed > 1:
+                            self.slowed = time.time()
+                            self.gap = min(self.gap * 1.3, 1.1 if self.mock else 0.4)
                 elif r.status_code < 500:
                     break
             time.sleep(0.4 * (n + 1))
@@ -197,6 +205,27 @@ def build(arc, names):
     return {"days": days, "firms": firms}
 
 
+def drop_shifted(out, prices):
+    """날짜가 하루 밀려 온 수급을 화면에서 비운다: 종가가 그날 주가와 다르고 바로 옆 거래일 종가와 같은 날.
+
+    2026-12-31 엔켐 11/17~12/8 이 그랬다. 거래소 자료와 대조하니 주가 쪽 날짜가 맞았다."""
+    for n, f in out["firms"].items():
+        px = prices.get(n, {})
+        ds = sorted(px)
+        at = {d: i for i, d in enumerate(ds)}
+        hit = []
+        for i, d in enumerate(out["days"]):
+            c, k = f["close"][i], at.get(d)
+            if c is None or k is None or k == len(ds) - 1 or c == px[d][3]:
+                continue
+            if c in [px[ds[j]][3] for j in (k - 1, k + 1) if j >= 0]:
+                hit.append(d)
+                for q in COLS:
+                    f[q][i] = None
+        if hit:
+            print(f"  [warn] 수급 {n}: 날짜가 어긋난 {len(hit)}일을 뺐습니다 ({hit[0]}~{hit[-1]})")
+
+
 def run(args=()):
     if not (os.environ.get("KIS_APP_KEY", "").strip() and os.environ.get("KIS_APP_SECRET", "").strip()):
         print("[skip] bull_flow: .env 에 KIS_APP_KEY / KIS_APP_SECRET 이 없습니다")
@@ -265,7 +294,8 @@ def run(args=()):
     tmp.write_text(json.dumps(arc, separators=(",", ":")), encoding="utf-8")
     tmp.replace(ARCHIVE)
     out = build(arc, names)
-    out["price"], nop = bull_price.update(kis, names, raws, lastday, PRICE_ARCHIVE, PRICE_OUT, seal, full)
+    out["price"], nop, prices = bull_price.update(kis, names, raws, lastday, PRICE_ARCHIVE, PRICE_OUT, seal, now, full)
+    drop_shifted(out, prices)
     # 내용이 같으면 다시 잠그지 않는다 (잠글 때마다 다른 파일이 되어 커밋이 생긴다)
     mark, h = ARCHIVE.with_name("bull_out.json"), bull_price.digest(out)
     if OUT.exists() and mark.exists() and mark.read_text() == h:

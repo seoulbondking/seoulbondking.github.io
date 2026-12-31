@@ -103,7 +103,10 @@ BEA 는 5xx 면 재시도 후 지표 전체를 실패로 돌려 아카이브를 
 - 숫자 대조: `python tools/bull_flow.py 005930` (저장 없이 최근 10일 표만 출력)
 - 주가 일봉은 `tools/bull_price.py`. 지난달까지 1년치는 `bull_price.enc`(한 달에 한 번 갱신), 이번 달은 `bull_flow.enc` 안에 있다. 해외 종목코드는 그 파일의 `OVERSEAS`
 - 단위는 금액÷(수량×종가)로 매번 확인하고, 안 맞으면 저장하지 않는다
-- 컵앤핸들(#cup) 판정은 화면의 `cupFind` 가 브라우저에서 한다(따로 만드는 자료 없음). 기준을 고치면 `node tools/bull_cup.js` 로 점검
+- 컵앤핸들(#cup): 판정 코드는 화면의 `cupFind` 하나뿐이다. 해외는 브라우저가, 국내 전 종목(코스피·코스닥 보통주 약 2,600개)은
+  `tools/bull_all.py` 가 node 로 같은 코드를 돌려 찾은 것만 `docs/data/bull_cup.enc` 로 올린다. 시세는 KIS 가 아니라
+  GitHub 공개 자료(FinanceData)라 하루치가 몇 초다. 기준을 고치면 `node tools/bull_cup.js`(점검)·`--history`(과거 성과)
+  섹터는 Bull Box 기업 목록이 먼저고, 나머지는 `tools/bull_sector.py` 가 업종·주요제품 낱말로 정한다
 - 평문 보관분 `data/bull_*` 는 커밋 금지. 주문·잔고 API 는 부르지 않는다
 - Bull Box 비밀번호 설정을 새로 만들면 `PUB`(공개키)도 바꿔야 화면에서 열린다
 

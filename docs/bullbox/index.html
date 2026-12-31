@@ -82,7 +82,7 @@ input,select{min-height:38px;padding:6px 11px;border:1px solid var(--line);borde
 .pr .mode{margin-bottom:4px}.pr .mode button{white-space:nowrap;padding:5px clamp(9px,2.6vw,16px)}.pr .plot{margin-top:8px}.pr svg{height:340px;touch-action:pan-y}.plot .cu{stroke:var(--up);fill:var(--up)}.plot .cd{stroke:var(--down);fill:var(--down)}.plot .vo{opacity:.45;stroke:none}.plot .m1{stroke:var(--ink);stroke-width:1.5}.plot .m2{stroke:var(--mute);stroke-width:1.5;stroke-dasharray:5 3}
 .key.m1{background:var(--ink)}.key.m2{background:repeating-linear-gradient(90deg,var(--mute) 0 5px,transparent 5px 7px)}
 .plot .cp{stroke:var(--act);stroke-width:2.5;fill:none}.plot .pv{stroke:var(--act);stroke-dasharray:6 4}.plot text.pt{fill:var(--act);font-weight:700}.key.cp{background:var(--act)}
-.cups{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:14px;align-items:start}.cups .card{margin:0}.cups h3 a{color:inherit}.cups h3 small{color:var(--mute);font-weight:400;font-size:12.5px;margin-left:8px}.sech{font-size:15.5px;color:var(--head);margin:20px 0 8px}.sech small{font-weight:400;color:var(--mute);font-size:13px;margin-left:8px}
+.cups{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:14px;align-items:start}.cups .card{margin:0;scroll-margin-top:60px}.cups h3 a{color:inherit}.cups h3 small{color:var(--mute);font-weight:400;font-size:12.5px;margin-left:8px}.sech{font-size:15.5px;color:var(--head);margin:20px 0 8px}.sech small{font-weight:400;color:var(--mute);font-size:13px;margin-left:8px}
 .chk{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:2px 16px;font-size:13px;margin-top:10px}.chk li:before{content:"✓";color:var(--act);font-weight:700;margin-right:6px}.chk li.no{color:var(--mute)}.chk li.no:before{content:"✗";color:var(--up)}.chk li.na:before{content:"–";color:var(--mute)}
 .scroll{overflow-x:auto}.fl details{margin-top:12px}.fl summary{cursor:pointer;color:var(--act);font-size:13.5px;min-height:36px;display:flex;align-items:center}
 .rank{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:14px;align-items:start}.rank .card{margin:0;padding:16px 12px 10px}.rank h3{padding:0 8px}
@@ -184,7 +184,7 @@ const basePrice=()=>PB||(PB=(PK?get('../data/bull_price.enc').then(e=>open2(e,'b
 function bars(n,B){const o=[];for(const src of [B,FL.price]){const f=src&&src.firms[n];if(!f)continue;src.days[f.m].forEach((d,i)=>{if(f.c[i]!=null)o.push({d,o:f.o[i],h:f.h[i],l:f.l[i],c:f.c[i],v:f.v[i]})})}return o}
 /* 컵앤핸들 판정(윌리엄 오닐). A = [{d,o,h,l,c,v}] 일봉. 값의 근거와 우리가 정한 값은 화면의 '판정 기준'에 적어 둔다.
    검증: tools/bull_cup.js */
-const CUP={rise:1.3,min:35,deep:[.12,.33,.5],rim:[.9,1.05],hmin:5,hmax:30,hdeep:[.12,.15],round:.3,fit:.5,fresh:10,vol:1.4,zone:.05,stop:.08};
+const CUP={rise:1.3,min:35,max:325,deep:[.12,.33,.5],rim:[.9,1.05],hmin:5,hmax:30,hdeep:[.12,.15],round:.3,fit:.5,fresh:10,vol:1.4,zone:.05,stop:.08};
 function cupAt(A,e){
  const K=CUP,avg=(a,b,k)=>{let s=0;for(let i=a;i<=b;i++)s+=A[i][k];return s/(b-a+1)};let best=null;
  let top=-1,low=1e99;
@@ -199,7 +199,7 @@ function cupAt(A,e){
    if(A[l+1].l<A[b].l)b=l+1;
    const L=A[l].h;if(L<mx)continue;
    const inner=mx;mx=L;if(r-l<K.min)continue;
-   if(L>H/K.rim[0])break;
+   if(L>H/K.rim[0]||r-l>K.max)break;
    if(L<H/K.rim[1]||inner>L)continue;
    let first=true;for(let i=Math.max(0,l-60);i<l;i++)if(A[i].h>L){first=false;break}
    if(!first)continue;
@@ -243,7 +243,7 @@ function cupLine(p,F,cur){
  d.append(el('div','',T),el('small','stat','돌파 기준가 '+F(p.piv)+cur+' (현재가는 '+w+')'+(p.st==='cup'?', 핸들이 생기면 바뀔 수 있음':', 기준가에 샀을 때 8% 손절선 '+F(p.piv*(1-CUP.stop))+cur)));return d}
 function cupChecks(p){
  const K=CUP,u=el('ul','chk'),add=(ok,x)=>u.append(el('li',ok==null?'na':ok?'':'no',x)),wk=Math.round((p.r-p.l)/5);
- add(true,'선행 상승 '+pct(p.rise,0)+' (30% 이상)');add(true,'컵 기간 '+wk+'주 (7주 이상)');
+ add(true,'선행 상승 '+pct(p.rise,0)+' (30% 이상)');add(true,'컵 기간 '+wk+'주 (7~65주)');
  add(p.dep<=K.deep[1],'컵 깊이 '+pct(p.dep)+' (12~33%)');
  add(p.ma,p.ma==null?'200일선: 상장 기간이 짧아 확인 불가':'200일 평균 위');
  if(p.hand){add(true,'핸들 기간 '+(p.e-p.r)+'거래일 (5일 이상)');add(p.hd<=K.hdeep[0],'핸들 깊이 '+pct(p.hd)+' (12% 이내)');add(p.dry<1,'핸들 거래량 평소의 '+pct(p.dry,0)+' (줄어야 함)')}
@@ -258,49 +258,72 @@ function cupDraw(svg,p,A,X,Y,b,F){
  g.append(sv('path',{class:'cp',d:`M${x0} ${y0}C${x0+d1*.2} ${y1} ${x1-d1*.5} ${y1} ${x1} ${y1}C${x1+d2*.5} ${y1} ${x2-d2*.2} ${y1} ${x2} ${y2}`}));
  const z=p.st==='out'?p.t:p.e;
  if(p.hand){const xe=X(z),ye=p.st==='out'?Y(p.piv):Y(A[z].c);g.append(sv('path',{class:'cp',d:`M${x2} ${y2}Q${(x2+xe)/2} ${2*Y(p.hl)-(y2+ye)/2} ${xe} ${ye}`}))}
- const yp=Y(p.piv);g.append(sv('line',{class:'pv',x1:Math.max(b.l,x0),x2:b.r,y1:yp,y2:yp}),sv('text',{class:'pt',x:(x0<b.l?b.l:x0)+Math.max(8,(x2-Math.max(b.l,x0))*.5),y:yp-6,'text-anchor':'middle'},'돌파 기준가 '+F(p.piv)));
+ const yp=Y(p.piv);g.append(sv('line',{class:'pv',x1:Math.max(b.l,x0),x2:b.r,y1:yp,y2:yp}),sv('text',{class:'pt',x:(x0<b.l?b.l:x0)+Math.max(8,(x2-Math.max(b.l,x0))*.5),y:yp<20?yp+15:yp-6,'text-anchor':'middle'},'돌파 기준가 '+F(p.piv)));
  svg.append(cl,g)}
-let CL=null;
-function cupScan(B){
- if(CL)return CL;const o=[],names=new Set([...Object.keys(B.firms),...Object.keys(FL.price.firms)]);let last='';
- for(const n of names){const A=bars(n,B),p=cupFind(A);if(A.length&&A.at(-1).d>last)last=A.at(-1).d;if(p)o.push({n,A,p,m:(B.firms[n]||FL.price.firms[n]).m})}
- const k={out:0,hand:1,cup:2};o.sort((a,b)=>k[a.p.st]-k[b.p.st]||a.p.miss.length-b.p.miss.length||Math.abs(a.p.now)-Math.abs(b.p.now));
- return CL={o,n:names.size,last}}
+/* 국내 전 종목 판정 결과(tools/bull_all.py 가 만든 bull_cup.enc). 해외는 여기서 직접 찾는다 */
+let CF,CL=null,cupBig=false;
+const cupFile=()=>CF||(CF=(PK?get('../data/bull_cup.enc').then(e=>open2(e,'bullflow')):get('cup.json')).then(c=>{for(const x of c.rows)x.A=x.bars.map((b,i)=>({d:c.days[x.from+i],o:b[0],h:b[1],l:b[2],c:b[3],v:b[4]}));return c}).catch(()=>{CF=null;return null}));
+function cupScan(B,C){
+ if(CL&&CL.C===C)return CL;const o=[],names=new Set([...Object.keys(B.firms),...Object.keys(FL.price.firms)]);let last='',n=0;
+ for(const k of names){const m=(B.firms[k]||FL.price.firms[k]).m;if(C&&m==='KR')continue;n++;const A=bars(k,B),p=cupFind(A);if(A.length&&A.at(-1).d>last)last=A.at(-1).d;if(p)o.push({n:k,A,p,m})}
+ if(C){for(const x of C.rows)o.push({...x,mk:x.m,m:'KR'});last=C.last}
+ const k={out:0,hand:1,cup:2};o.sort((a,b)=>k[a.p.st]-k[b.p.st]||a.p.miss.length-b.p.miss.length||(b.cap||1e9)-(a.cap||1e9));
+ return CL={o,n:n+(C?C.n:0),kr:C?C.n:0,os:n,last,C}}
+const cupState={out:'돌파',hand:'핸들 형성 중',cup:'핸들 대기'};
+let cupBy='sec';
+function cupSec(x){const s=S.sectors.find(s=>s.groups.some(g=>g.f.some(f=>f.n===x.n)));return s?s.id:x.sec||'etc'}
+const cupBrief=p=>p.st==='out'?(p.now<0?'돌파 후 되밀림, 기준가보다 '+pct(-p.now)+' 아래':'돌파, 기준가보다 '+pct(p.now)+' 위'):(p.st==='hand'?'핸들 형성 중':'핸들 대기')+', 기준가까지 '+pct(1/(1+p.now)-1);
+function cupGroups(o,C){
+ if(cupBy==='st')return [['out','최근 돌파','2주 안에 핸들 고점을 종가로 넘은 종목'],['hand','핸들 형성 중','돌파를 기다리는 종목'],['cup','핸들 대기','왼쪽 고점의 90% 이상을 회복했고 핸들은 아직 없는 종목']].map(([k,t,x])=>({t,x,L:o.filter(y=>y.p.st===k)}));
+ const nm={...(C&&C.secs||{etc:'기타'})},ord=[...GROUP.flatMap(g=>g[1]),...Object.keys(nm)];for(const s of S.sectors)nm[s.id]=s.name;
+ const m={};for(const x of o)(m[cupSec(x)]||=[]).push(x);
+ return Object.keys(m).sort((a,b)=>ord.indexOf(a)-ord.indexOf(b)).map(k=>({t:nm[k]||'기타',x:Object.entries(cupState).map(([q,n])=>[n,m[k].filter(y=>y.p.st===q).length]).filter(q=>q[1]).map(q=>q.join(' ')).join(', '),L:m[k]}))}
+function cupBoard(G){
+ const w=el('div','cats mt');
+ for(const g of G){if(!g.L.length)continue;const c=card(g.t+' '+g.L.length);
+  for(const y of g.L){const a=el('a','firm'),k=y.p.miss.length;a.href='#cup';a.append(el('b','',y.n),el('span','',cupBrief(y.p)),el('i',k||y.p.st==='cup'?'z':'',k?'미달 '+k:y.p.st==='cup'?'핸들 전':'기준 충족'));
+   a.addEventListener('click',e=>{e.preventDefault();y.el.scrollIntoView({block:'start'});y.el.querySelector('h3 a').focus({preventScroll:true})});c.append(a)}
+  w.append(c)}
+ return w}
 function cupView(){
  const v=$('view');mark('cup');$('ttl').textContent='컵앤핸들';$('mode').hidden=true;v.replaceChildren(el('p','stat','주가를 불러와 찾는 중입니다.'));
- basePrice().then(B=>{if(location.hash!=='#cup')return;
+ Promise.all([basePrice(),cupFile()]).then(([B,C])=>{if(location.hash!=='#cup')return;
   if(!B){v.replaceChildren(el('p','stat','1년치 주가를 불러오지 못했습니다. 새로고침해 주세요.'));return}
-  const {o,n,last}=cupScan(B),full=o.filter(x=>x.p.st!=='cup'&&!x.p.miss.length).length,N=s=>o.filter(x=>x.p.st===s).length,h=card();
-  h.append(el('p','lead',n+'개 종목 중 최근 돌파 '+N('out')+'개, 핸들 형성 중 '+N('hand')+'개, 핸들 대기 '+N('cup')+'개입니다. '+(N('out')+N('hand')?'돌파했거나 핸들이 있는 종목 중 오닐 기준을 모두 채운 것은 '+(full?full+'개입니다.':'없습니다.'):'')),
-   el('p','stat',md(last)+' 종가까지로 찾았고, 주가가 갱신되면 목록도 바뀝니다. ✗는 오닐 기준에 못 미친 항목입니다.'));
-  const out=[h];
-  for(const [s,t,x] of [['out','최근 돌파','2주 안에 핸들 고점을 종가로 넘은 종목'],['hand','핸들 형성 중','돌파를 기다리는 종목'],['cup','핸들 대기','왼쪽 고점의 90% 이상을 회복했고 핸들은 아직 없는 종목']]){
-   const L=o.filter(y=>y.p.st===s),q=el('h3','sech',t+' '+L.length);q.append(el('small','',x));out.push(q);
+  const R0=cupScan(B,C),{n,last}=R0,o=R0.o.filter(x=>!cupBig||!x.cap||x.cap>=1000),full=o.filter(x=>x.p.st!=='cup'&&!x.p.miss.length).length,N=s=>o.filter(x=>x.p.st===s).length,h=card();
+  h.append(el('p','lead',(C?'국내 전 종목 '+R0.kr.toLocaleString()+'개와 해외 '+R0.os+'개':n+'개 종목')+' 중 최근 돌파 '+N('out')+'개, 핸들 형성 중 '+N('hand')+'개, 핸들 대기 '+N('cup')+'개입니다. '+(N('out')+N('hand')?'돌파했거나 핸들이 있는 종목 중 오닐 기준을 모두 채운 것은 '+(full?full+'개입니다.':'없습니다.'):'')),
+   el('p','stat',md(last)+' 종가까지로 찾았고, 주가가 갱신되면 목록도 바뀝니다. ✗는 오닐 기준에 못 미친 항목입니다.'+(C?'':' 국내 전 종목 결과를 불러오지 못해 Bull Box 기업만 봤습니다.')));
+  const seg=(o,on,set,lab)=>{const g=el('div','mode');g.setAttribute('role','group');g.setAttribute('aria-label',lab);for(const [k,x] of o){const b=btn(x,()=>{set(k);cupView()},'');b.setAttribute('aria-pressed',on===k);g.append(b)}return g},ctl=el('div','ctl mt');
+  ctl.append(seg([['sec','섹터별'],['st','상태별']],cupBy,k=>cupBy=k,'묶는 방법'));if(C)ctl.append(seg([[false,'전체'],[true,'시총 1천억 이상']],cupBig,k=>cupBig=k,'시가총액'));h.append(ctl);
+  const G=cupGroups(o,C),out=[h,cupBoard(G)];
+  for(const {t,x,L} of G){
+   const q=el('h3','sech',t+' '+L.length);q.append(el('small','',x));out.push(q);
    if(!L.length){out.push(el('p','stat','해당 종목이 없습니다.'));continue}
-   const g=el('div','cups');for(const y of L)g.append(cupCard(y));out.push(g)}
+   const g=el('div','cups');for(const y of L)g.append(y.el=cupCard(y));out.push(g)}
   const r=card('판정 기준','mt'),u=el('ul','side');
-  for(const [a,b] of [['오닐 기준','선행 상승 30% 이상, 컵 7주 이상에 깊이 12~33%, 핸들 1주 이상에 깊이 12% 이내이고 컵의 위쪽 절반, 핸들에서 거래량 감소, 200일 평균 위, 돌파일 거래량 40% 이상 증가. 돌파 기준가에서 5% 넘게 오르면 사지 않고, 산 값에서 7~8% 내리면 팝니다.'],
+  for(const [a,b] of [['오닐 기준','선행 상승 30% 이상, 컵 7~65주에 깊이 12~33%, 핸들 1주 이상에 깊이 12% 이내이고 컵의 위쪽 절반, 핸들에서 거래량 감소, 200일 평균 위, 돌파일 거래량 40% 이상 증가. 돌파 기준가에서 5% 넘게 오르면 사지 않고, 산 값에서 7~8% 내리면 팝니다.'],
    ['조금 못 미쳐도 보여 주는 것','컵 깊이는 50%까지, 핸들 깊이는 15%까지 목록에 넣고 ✗로 표시합니다. 거래량 조건을 못 채운 종목도 ✗로 표시합니다.'],
    ['직접 정한 값','U자 여부는 바닥 쪽 3분의 1에 머문 날이 30% 이상이고 포물선과 비슷한지로 봅니다. 오른쪽 고점은 왼쪽 고점의 90~105%, 핸들은 최대 30거래일입니다.'],
-   ['놓칠 수 있는 것','주가가 1년치뿐이라 컵이 10개월쯤 넘거나 선행 상승이 1년보다 앞이면 찾지 못합니다. 실적과 시장 전체 추세는 보지 않으니 따로 확인해야 합니다.']]){const li=el('li');li.append(el('b','',a),el('span','',b));u.append(li)}
+   ['섹터 분류','Bull Box에 있는 기업은 그 섹터를 따르고, 나머지는 거래소에 신고된 업종과 주요제품으로 자동 분류했습니다. 여러 사업을 하는 기업은 어긋날 수 있습니다.'],
+   ['놓칠 수 있는 것',(C?'국내는 코스피·코스닥 보통주 2년치, 해외는 Bull Box 기업 1년치로 찾습니다. ETF·스팩·우선주·코넥스는 뺐습니다. 해외는 컵이 10개월쯤 넘으면 찾지 못합니다.':'주가가 1년치뿐이라 컵이 10개월쯤 넘으면 찾지 못합니다.')+' 실적과 시장 전체 추세는 보지 않으니 따로 확인해야 합니다.']]){const li=el('li');li.append(el('b','',a),el('span','',b));u.append(li)}
   r.append(u,el('p','stat','모양을 기계적으로 고른 목록이며 매수 추천이 아닙니다.'));out.push(r);v.replaceChildren(...out)})}
-function cupCard({n,A,p,m}){
+function cupCard({n,A,p,m,mk,cap,amt,flag,code,what}){
  const c=card('','pr'),cur={KR:'원',US:'달러',JP:'엔',CN:'위안'}[m],dec=m==='KR'||m==='JP'?0:2,F=x=>x.toLocaleString('ko-KR',{minimumFractionDigits:dec,maximumFractionDigits:dec});
- const h=el('h3'),a=el('a','',n);a.href='#co='+encodeURIComponent(n);h.append(a,el('small','',F(A.at(-1).c)+cur+(p.st==='out'?', '+md(A[p.t].d)+' 돌파':'')));
- c.append(h,cupLine(p,F,cur),candles(A,cupSpan(A,p),F,p),cupChecks(p));
+ const h=el('h3'),known=S.sectors.some(s=>s.groups.some(g=>g.f.some(f=>f.n===n))),a=known||!code?el('a','',n):link('https://finance.naver.com/item/main.naver?code='+code,n+' ↗');if(known||!code)a.href='#co='+encodeURIComponent(n);h.append(a,el('small','',F(A.at(-1).c)+cur+(p.st==='out'?', '+md(A[p.t].d)+' 돌파':'')));
+ c.append(h);if(cap)c.append(el('p','stat',mk+', 시가총액 '+eok(cap).slice(1)+', 하루 거래대금 '+eok(amt).slice(1)+(flag?', '+flag:'')+(amt<1?', 거래가 매우 적음':'')+(what?'. '+what:'')));
+ c.append(cupLine(p,F,cur),candles(A,cupSpan(A,p),F,p),cupChecks(p));
  const f=FL.firms[n];if(f)c.append(el('p','stat','최근 20일 순매수: 외국인 '+eok(sumN(f.frgn,20)||0)+', 기관 '+eok(sumN(f.orgn,20)||0)));
  return c}
 function priceCard(n){
  const f=FL&&FL.price&&FL.price.firms[n];if(!f&&!(FL&&FL.price))return null;
  const c=card('주가','pr'),w=el('p','stat','차트를 불러오는 중입니다.');c.append(w);
- basePrice().then(B=>{const A=bars(n,B);if(!A.length){c.remove();return}
+ Promise.all([basePrice(),cupFile()]).then(([B,C])=>{const A=bars(n,B);if(!A.length){c.remove();return}
   const cur={KR:'원',US:'달러',JP:'엔',CN:'위안'}[(f||B.firms[n]).m],dec=cur==='원'||cur==='엔'?0:2,F=x=>x.toLocaleString('ko-KR',{minimumFractionDigits:dec,maximumFractionDigits:dec});
   const z=A.at(-1),y=A.at(-2),yr=A.slice(-250),top=el('div','px');top.append(el('b','',F(z.c)+cur));
   if(y){const k=z.c-y.c,r=k/y.c*100;top.append(el('span','num '+(k>0?'u':k<0?'d':''),(k>0?'+':k<0?'−':'')+F(Math.abs(k))+' ('+(k>0?'+':k<0?'−':'')+Math.abs(r).toFixed(2)+'%)'))}
   top.append(el('span','',md(z.d)+' 종가, 최근 1년 '+F(Math.min(...yr.map(x=>x.l)))+' ~ '+F(Math.max(...yr.map(x=>x.h)))));
   const g=el('div','mode'),hold=el('div');g.setAttribute('role','group');g.setAttribute('aria-label','차트 기간');
-  const cp=cupFind(A);let pat=!!cp;
-  const draw=()=>{g.replaceChildren(...[...(cp?[[0,'패턴']]:[]),[22,'1개월'],[65,'3개월'],[130,'6개월'],[260,'1년']].map(([k,x])=>{const b=btn(x,()=>{pat=!k;if(k)span2=k;draw()},'');b.setAttribute('aria-pressed',k?!pat&&span2===k:pat);return b}));hold.replaceChildren(candles(A,pat?cupSpan(A,cp):span2,F,cp))};
+  const all=C&&cur==='원'&&A.length&&C.last>=z.d,hit=all&&C.rows.find(x=>x.n===n),cp=all?hit?hit.p:null:cupFind(A),CA=hit?hit.A:A;let pat=!!cp;
+  const draw=()=>{g.replaceChildren(...[...(cp?[[0,'패턴']]:[]),[22,'1개월'],[65,'3개월'],[130,'6개월'],[260,'1년']].map(([k,x])=>{const b=btn(x,()=>{pat=!k;if(k)span2=k;draw()},'');b.setAttribute('aria-pressed',k?!pat&&span2===k:pat);return b}));hold.replaceChildren(pat?candles(CA,cupSpan(CA,cp),F,cp):candles(A,span2,F,hit?null:cp))};
   draw();w.remove();c.append(top,...(cp?[cupLine(cp,F,cur)]:[]),g,hold,...(cp?[cupChecks(cp),cupMore()]:[]),el('p','stat','한국투자증권 자료, 수정주가 일봉. '+(cur==='원'?'한국거래소 기준이고, 마지막 거래일 종가는 정규장 종가와 조금 다를 수 있습니다. 다음 거래일 자료를 받으면 정규장 종가로 바뀝니다.':'현지 거래일과 현지 통화 기준입니다.')+(B?'':' 지난달까지의 자료를 불러오지 못해 이번 달만 보입니다.')))});
  return c}
 function candles(A,N,F,cp){

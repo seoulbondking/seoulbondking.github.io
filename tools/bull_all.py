@@ -1,0 +1,255 @@
+"""Bull Box 컵앤핸들용 국내 전 종목 일봉. bull_flow.py 가 끝에 불러 쓴다. 따로도 실행된다: python tools/bull_all.py
+
+한국투자증권 API 는 종목마다 한 번씩 물어야 해서 2,600개면 너무 오래 걸린다. 대신 GitHub 에 공개된
+거래소 전 종목 시세(하루에 파일 하나, 약 0.4MB)를 받는다. 그래서 하루치가 몇 초면 끝난다.
+    매일   github.com/FinanceData/fdr_krx_data_cache   data/listing/krx/날짜.csv
+    처음   tools/bull_seed.json.xz  2025-01 부터 2026-12-30 까지. 같은 곳의 marcap 저장소로 한 번 만들어 둔 것
+대상: 코스피·코스닥 보통주. 우선주(코드 끝이 0 이 아님)·스팩·코넥스는 뺀다. ETF 는 이 목록에 원래 없다.
+수정주가: 거래소의 '대비'로 기준가(종가-대비)를 구해 전날 종가와 다르면 그 비율로 과거를 고친다.
+      2026-12-31 한국투자증권 수정주가 280곳과 대조: 1년치 종가·고가가 모두 맞았다.
+판정은 화면 코드(docs/bullbox/index.html 의 cupFind)를 node 로 그대로 돌린다. 여기에 따로 두지 않는다.
+보관: data/bull_all.json.gz (커밋 금지) → docs/data/bull_cup.enc (찾은 종목만)
+"""
+import csv
+import gzip
+import io
+import json
+import lzma
+import shutil
+import subprocess
+import sys
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import requests
+
+try:
+    from tools.bull_sector import EXTRA, sector
+except ImportError:
+    from bull_sector import EXTRA, sector
+
+ROOT = Path(__file__).resolve().parent.parent
+SEED = ROOT / "tools" / "bull_seed.json.xz"
+ARCHIVE = ROOT / "data" / "bull_all.json.gz"
+OUT = ROOT / "docs" / "data" / "bull_cup.enc"
+URL = "https://raw.githubusercontent.com/FinanceData/fdr_krx_data_cache/HEAD/data/listing/krx/{}.csv"
+DESC = URL.replace("/krx/", "/desc/")
+KEEP = 500                               # 컵 65주(325일) + 앞선 상승 120일 + 핸들 30일
+MARKETS = {"KOSPI": "코스피", "KOSDAQ": "코스닥", "KOSDAQ GLOBAL": "코스닥"}
+KST = timezone(timedelta(hours=9))
+
+
+def load(path):
+    with gzip.open(path, "rt", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def save(path, obj):
+    tmp = path.with_suffix(".tmp")
+    with gzip.open(tmp, "wt", encoding="utf-8", compresslevel=6) as f:
+        json.dump(obj, f, ensure_ascii=False, separators=(",", ":"))
+    tmp.replace(path)
+
+
+def pack(arc):
+    """처음 자료를 저장소에 올릴 크기로 줄인다: 종가는 전날과의 차이(1/100원), 시·고·저는 종가와의 차이, 거래량은 앞 3자리."""
+    for e in arc["s"].values():
+        q = [[round(x * 100) for x in b[:4]] + [round(float(f"{b[4]:.3g}"))] for b in e["p"]]
+        c = [b[3] for b in q]
+        e["p"] = [[y - x for x, y in zip([0] + c, c)], *([b[i] - b[3] for b in q] for i in range(3)), [b[4] for b in q]]
+    return arc
+
+
+def unpack(arc):
+    for e in arc["s"].values():
+        c, d, out = 0, e["p"], []
+        for i, x in enumerate(d[0]):
+            c += x
+            out.append([*((c + d[k][i]) / 100 for k in (1, 2, 3)), c / 100, d[4][i]])
+        e["p"] = out
+    return arc
+
+
+def num(x):
+    try:
+        return float(str(x).replace(",", ""))
+    except ValueError:
+        return None
+
+
+def parse(text):
+    """{코드: 행}. 휴장일 파일은 종가가 '-' 라 빈 값이 된다."""
+    out = {}
+    for r in csv.DictReader(io.StringIO(text.lstrip("\ufeff"))):
+        c, close = r["Code"], num(r["Close"])
+        if not close or not c.endswith("0") or r["Market"] not in MARKETS or "스팩" in r["Name"]:
+            continue
+        o, h, l = (num(r[k]) or close for k in ("Open", "High", "Low"))        # 거래정지일은 0
+        out[c] = {"n": r["Name"], "m": MARKETS[r["Market"]], "t": r["Dept"] or "", "cap": num(r["Marcap"]) or 0,
+                  "b": [o, h, l, close, num(r["Volume"]) or 0], "ref": close - (num(r["Changes"]) or 0)}
+    return out
+
+
+def fetch(day):
+    r = requests.get(URL.format(day), timeout=30)
+    if r.status_code == 404:
+        return None
+    r.raise_for_status()
+    return parse(r.content.decode("utf-8"))
+
+
+def add(arc, day, rows):
+    """하루치를 이어 붙인다. s[코드] = 최근 날짜에 맞춘 [시,고,저,종,거래량] 목록."""
+    old = {c: arc["s"][c]["p"][-1][3] for c in rows if c in arc["s"]}
+    moved = [c for c in old if abs(rows[c]["ref"] - old[c]) >= 0.5]
+    # 중간에 하루가 빠지면 거의 모든 종목의 기준가가 어긋난다. 그날은 고치지 않는다
+    skip = len(moved) > max(20, len(old) * 0.1)
+    if skip:
+        print(f"  [warn] {day}: 앞 거래일 자료가 빠진 것 같아 수정주가 계산을 건너뜁니다")
+    for c, r in rows.items():
+        e = arc["s"].setdefault(c, {"p": []})
+        if c in old and c in moved and not skip and r["ref"] > 0:
+            f = r["ref"] / old[c]
+            e["p"] = [[*(round(x * f, 2) for x in b[:4]), round(b[4] / f)] for b in e["p"]]
+        e.update({k: r[k] for k in ("n", "m", "t", "cap")})
+        e["p"] = (e["p"] + [r["b"]])[-KEEP:]
+    for c in list(arc["s"]):             # 상장폐지·관리 이동
+        if c not in rows:
+            del arc["s"][c]
+    arc["days"] = (arc["days"] + [day])[-KEEP:]
+
+
+def refresh(now):
+    """(오늘까지 넣은 자료, 마지막 날짜). 오늘 것은 장중 값일 수 있어 보관하지 않고 매번 다시 받는다."""
+    arc = None
+    if ARCHIVE.exists():
+        try:
+            arc = load(ARCHIVE)
+        except (OSError, ValueError, EOFError):
+            print("  [warn] bull_all: 보관분이 깨져 처음부터 다시 만듭니다")
+    arc = arc or unpack(json.loads(lzma.decompress(SEED.read_bytes())))
+    today, d, new = f"{now:%Y-%m-%d}", datetime.strptime(arc["seen"], "%Y-%m-%d"), 0
+    while (d := d + timedelta(days=1)) and f"{d:%Y-%m-%d}" < today:
+        day = f"{d:%Y-%m-%d}"
+        if d.weekday() < 5:
+            rows = fetch(day)
+            if rows is None and (now.replace(tzinfo=None) - d).days <= 5:
+                break                    # 아직 안 올라왔을 수 있다. 다음에 다시
+            if rows:
+                add(arc, day, rows)
+                new += 1
+        arc["seen"] = day
+    ARCHIVE.parent.mkdir(exist_ok=True)
+    if new or not ARCHIVE.exists():
+        save(ARCHIVE, arc)
+    if now.weekday() < 5 and now.hour * 100 + now.minute >= 1545 and arc["seen"] == f"{now - timedelta(days=1):%Y-%m-%d}":
+        rows = fetch(today)
+        if rows and final(rows, today):
+            add(arc, today, rows)
+    return arc
+
+
+def describe(arc):
+    """{코드: (업종, 주요제품)}. 상장법인 목록은 가끔만 바뀌므로 못 받으면 지난번 것을 쓴다."""
+    keep = ARCHIVE.with_name("bull_desc.json")
+    for day in arc["days"][:-6:-1]:
+        try:
+            r = requests.get(DESC.format(day), timeout=30)
+            if r.status_code != 200:
+                continue
+            out = {x["Code"]: (x["Industry"] or "", x["Products"] or "")
+                   for x in csv.DictReader(io.StringIO(r.content.decode("utf-8-sig")))}
+        except (requests.RequestException, ValueError, KeyError):
+            break
+        if len(out) > 2000:
+            keep.write_text(json.dumps(out, ensure_ascii=False), encoding="utf-8")
+            return out
+    try:
+        return json.loads(keep.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        print("  [warn] bull_all: 업종 자료를 받지 못해 섹터가 '기타'로 나옵니다")
+        return {}
+
+
+def final(rows, today):
+    """마감된 값인지: 같은 날 한국투자증권 거래량과 견준다. 견줄 것이 없으면 쓰지 않는다."""
+    try:
+        p = json.loads((ROOT / "data" / "bull_price.json").read_text(encoding="utf-8"))["p"]
+        a, b = rows["005930"]["b"][4], p["삼성전자"][today][4]
+    except (OSError, ValueError, KeyError):
+        return False
+    return a >= b * 0.98
+
+
+def scan(arc):
+    """판정을 node 로 돌려 [{code, p}] 를 받는다."""
+    node = shutil.which("node")
+    if not node:
+        raise RuntimeError("node 를 찾지 못했습니다")
+    r = subprocess.run([node, str(ROOT / "tools" / "bull_cup.js"), "--scan"], capture_output=True, timeout=300,
+                       input=json.dumps({c: e["p"] for c, e in arc["s"].items()}).encode())
+    if r.returncode:
+        raise RuntimeError("판정 실패: " + r.stderr.decode("utf-8", "replace")[-300:])
+    return json.loads(r.stdout)
+
+
+def build(arc, found, names, desc=None):
+    """화면용 꾸러미. 차트에 필요한 구간(왼쪽 고점 85일 전부터)만 넣는다."""
+    out, days = [], arc["days"]
+    for x in found:
+        e, p = arc["s"][x["code"]], x["p"]
+        a = max(0, p["l"] - 85)
+        bars, ds = e["p"][a:], days[len(days) - len(e["p"]) + a:]
+        for k in ("l", "b", "r", "e", "t"):
+            if k in p:
+                p[k] -= a
+        last = e["p"][-20:]
+        out.append({"n": names.get(x["code"], e["n"]), "code": x["code"], "m": e["m"], "cap": round(e["cap"] / 1e8),
+                    "amt": round(sum(b[3] * b[4] for b in last) / len(last) / 1e8, 1),
+                    "flag": next((w for w in ("관리종목", "투자주의환기종목") if w in e["t"]), ""),
+                    "sec": sector(*(desc or {}).get(x["code"], ("", ""))), "what": (desc or {}).get(x["code"], ("", ""))[1][:60],
+                    "from": days.index(ds[0]), "p": p, "bars": bars})
+    lo = min((x["from"] for x in out), default=len(days) - 1)
+    for x in out:
+        x["from"] -= lo
+    return {"last": days[-1], "secs": EXTRA, "n": len(arc["s"]), "days": days[lo:], "rows": out}
+
+
+def run():
+    from tools import bull_flow, bull_price
+    now = datetime.now(KST)
+    arc = refresh(now)
+    names = json.loads(bull_flow.CODES.read_text(encoding="utf-8"))
+    out = build(arc, scan(arc), names, describe(arc))
+    mark, h = ARCHIVE.with_name("bull_cup_out.json"), bull_price.digest(out)
+    if not (OUT.exists() and mark.exists() and mark.read_text() == h):
+        OUT.write_text(bull_flow.seal(out), encoding="utf-8")
+        mark.write_text(h)
+    print(f"[ok]   bull_all: {out['n']}개 종목 중 컵앤핸들 {len(out['rows'])}개 ({out['last']} 종가)")
+    return out
+
+
+def make_seed(files, until):
+    """marcap 저장소의 parquet 로 처음 자료를 만든다(pandas·pyarrow 필요). python tools/bull_all.py --seed 2026-12-29 a.parquet b.parquet"""
+    import pandas as pd
+    a = pd.concat([pd.read_parquet(f) for f in files])
+    a = a[a.Date <= until]
+    arc = {"days": [], "s": {}, "seen": until}
+    for d, g in a.groupby("Date"):
+        rows = {}
+        for r in g[["Code", "Name", "Market", "Dept", "Open", "High", "Low", "Close", "Changes", "Volume", "Marcap"]].fillna(0).itertuples(index=False):
+            if r.Close and r.Code.endswith("0") and r.Market in MARKETS and "스팩" not in r.Name:
+                b = [x or r.Close for x in (r.Open, r.High, r.Low)] + [r.Close, r.Volume]
+                rows[r.Code] = {"n": r.Name, "m": MARKETS[r.Market], "t": r.Dept or "", "cap": r.Marcap, "b": b, "ref": r.Close - r.Changes}
+        add(arc, f"{d:%Y-%m-%d}", rows)
+    SEED.write_bytes(lzma.compress(json.dumps(pack(arc), ensure_ascii=False, separators=(",", ":")).encode(), preset=6))
+    print(len(arc["s"]), arc["days"][0], arc["days"][-1], SEED.stat().st_size)
+
+
+if __name__ == "__main__":
+    sys.path.insert(0, str(ROOT))
+    if "--seed" in sys.argv:
+        i = sys.argv.index("--seed")
+        make_seed(sys.argv[i + 2:], sys.argv[i + 1])
+    else:
+        run()

@@ -460,7 +460,7 @@ function buzz(){
   const seg=(o,on,set,lab)=>{const g=el('div','mode');g.setAttribute('role','group');g.setAttribute('aria-label',lab);for(const [k,x] of o){const b=btn(x,()=>{set(k);bzMax=30;buzz()},'');b.setAttribute('aria-pressed',on===k);g.append(b)}return g};
   const c=card(),ctl=el('div','ctl'),u=el('ul','bz mt'),act=el('div','act'),say=L.slice(0,3).map(x=>x.r.n+'('+(bzBy==='ch'?x.ch+'개 채널':bzBy==='up'?'+'+Math.round(x.up)+'건':x.n+'건')+')').join(', ');
   c.append(el('p','lead',L.length?'최근 '+bzN+'주 동안 '+{n:'가장 많이 언급된 종목은 ',ch:'가장 많은 채널이 언급한 종목은 ',up:'언급이 가장 많이 늘어난 종목은 '}[bzBy]+say+'입니다.':'해당 종목이 없습니다.'),ctl,
-   el('p','stat',day(bzN*7-1)+'~'+day(0)+', '+when(B.to)+' 글까지. 매일 세 번(오전 8시, 오후 1시, 6시쯤) 갱신합니다. 막대는 최근 8주의 주별 언급 수이고, 초록색이 고른 기간입니다. 종목을 누르면 글이 나옵니다.'),u,act);
+   el('p','stat',day(bzN*7-1)+'~'+day(0)+', '+when(B.to)+' 글까지. 매일 오전 8시, 오후 1시, 6시쯤 갱신합니다. 막대는 최근 8주의 주별 언급 수이고, 초록색이 고른 기간입니다. 종목을 누르면 글이 나옵니다.'),u,act);
   ctl.classList.add('mt');ctl.append(seg([[1,'1주'],[4,'4주'],[8,'8주']],bzN,k=>bzN=k,'기간'),seg([['n','글 수'],['ch','채널 수'],...(bzN<8?[['up','늘어난 순']]:[])],bzBy,k=>bzBy=k,'정렬'),seg([[false,'전체'],[true,'시총 5조 미만']],bzSmall,k=>bzSmall=k,'시가총액'));
   const put=(a,z)=>L.slice(a,z).forEach((x,i)=>u.append(bzRow(x,a+i+1,B))),more=()=>{act.replaceChildren();if(L.length>bzMax)act.append(btn('30개 더 보기',()=>{put(bzMax,bzMax+30);bzMax+=30;more()}))};put(0,bzMax);more();
   const h=card('세는 방법','mt'),w=el('ul','side');
@@ -551,7 +551,9 @@ function start(){
  try{if(location.hostname.endsWith('github.io'))throw 0;[S]=await get('summary.json');ready=get('posts-recent.json').then(add);ready.catch(()=>{});FL=await get('flow.json').catch(()=>null)}
  catch{try{enc=await get('data.enc')}catch{$('view').textContent='자료를 불러오지 못했습니다. 새로고침해 주세요.';return}
   const fe=get('../data/bull_flow.enc').catch(()=>null),d=await unlock(enc);try{const e=await fe;if(e)FL=await open2(e,'bullflow')}catch{}
-  S=d.summary;add(d.posts);hasOlder=true;ready=Promise.resolve()}
+  S=d.summary;add(d.posts);
+  /* 지난 글은 data_old.enc 에 있다(일주일에 한 번만 바뀜). 내용이 바뀐 글은 data.enc 쪽을 쓴다 */
+  const gone=new Set(d.gone||[]);ready=get('data_old.enc').then(e=>open2(e,'bullbox')).then(o=>{add(o.posts.filter(p=>!by.has(p.id)&&!gone.has(p.id)));hasOlder=true});ready.catch(()=>{})}
  start()})();
 }
 </script>

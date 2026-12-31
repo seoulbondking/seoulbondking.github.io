@@ -70,7 +70,15 @@ if not "%FETCH_RC%"=="0" (
     call :say "WARNING: fetch.py exited %FETCH_RC% - some indicators may be missing"
     findstr /c:"[fail]" /c:"[CRASH]" /c:"실패한 지표" /c:"에서 중단" "%FOUT%" >>"%LOG%"
 ) else (
-    call :say "fetch ok"
+    REM  fetch.py exits 0 when only some indicators fail, so "fetch ok" hid the
+    REM  kr_cpi failures from 2026-12-18 to 12-31. Log the [fail] lines here too.
+    findstr /c:"[fail]" "%FOUT%" >nul
+    if errorlevel 1 (
+        call :say "fetch ok"
+    ) else (
+        call :say "WARNING: some indicators failed - see lines below"
+        findstr /c:"[fail]" "%FOUT%" >>"%LOG%"
+    )
 )
 
 REM --- commit + push only when data actually changed ---------------

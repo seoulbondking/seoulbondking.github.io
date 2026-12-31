@@ -56,6 +56,12 @@ indicators:
       from: kr_gdp_nominal
       method: annual_sum
 
+  # ── 소비자물가 (kr_cpi 4종) ──
+  #   2026-12-18 2025년 기준 개편으로 2020=100 표(DT_1J22…)가 KOSIS 에서 삭제됐다.
+  #   base   : 기준연도. 아카이브의 base 와 다르면 병합하지 않고 전체 기간을 새로 받는다
+  #            (병합하면 10월 120.73 뒤에 103.58 이 붙어 물가가 급락한 것처럼 보인다).
+  #   rename : KOSIS 가 바꾼 이름을 화면이 찾는 이름으로 되돌린다 (공백·가운뎃점 무시하고 비교).
+  #   require: 이 계열이 없으면 실패로 처리하고 기존 아카이브를 지킨다.
   # 품목성질별 (총지수·상품·서비스 계층) — KR_Macro CPI 시트와 동일 구성
   - id: kr_cpi
     name: 소비자물가지수 (품목성질별)
@@ -64,10 +70,13 @@ indicators:
     freq: M
     start_year: 2010
     refetch_years: 2
+    base: "2025=100"
+    rename: {"전기·수도·가스": "전기 · 가스 · 수도"}
+    require: ["총지수", "상품", "농축수산물", "공업제품", "전기 · 가스 · 수도", "서비스", "집세", "공공서비스", "개인서비스"]
     series_first: ["총지수"]
     params:
       orgId: "101"
-      tblId: "DT_1J22002"
+      tblId: "DT_1M25002"
       itmId: "T "
       objL1: "T10 "
       objL2: "00 21 211 212 213 22 221 222 223 "
@@ -80,9 +89,12 @@ indicators:
     freq: M
     start_year: 2010
     refetch_years: 2
+    base: "2025=100"
+    rename: {"식료품및에너지제외지수": "식료품 및 에너지제외 지수", "식료품및에너지": "식료품 및 에너지"}
+    require: ["총지수", "식료품 및 에너지제외 지수", "식료품 및 에너지"]
     params:
       orgId: "101"
-      tblId: "DT_1J22009"
+      tblId: "DT_1M25009"
       itmId: "T "
       objL1: "ALL"
 
@@ -94,9 +106,12 @@ indicators:
     freq: M
     start_year: 2015
     refetch_years: 2
+    base: "2025=100"
+    rename: {"전기·수도·가스": "전기 · 가스 · 수도"}
+    require: ["총지수", "농축수산물", "공업제품", "집세", "공공서비스", "개인서비스"]
     params:
       orgId: "101"
-      tblId: "DT_1J22112"
+      tblId: "DT_1M25112"
       itmId: "T "
       objL1: "T10 "
       objL2: "ALL"
@@ -109,9 +124,11 @@ indicators:
     freq: M
     start_year: 2010
     refetch_years: 2
+    base: "2025=100"
+    require: ["총지수", "생활물가지수", "전·월세포함 생활물가지수"]
     params:
       orgId: "101"
-      tblId: "DT_1J22005"
+      tblId: "DT_1M25005"
       itmId: "T "
       objL1: "T10 "
       objL2: "ALL"

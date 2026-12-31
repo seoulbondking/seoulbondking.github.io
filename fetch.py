@@ -77,6 +77,24 @@ def load_dotenv():
         os.environ[k.strip()] = v.strip().strip('"').strip("'")
 
 
+def _name_key(name: str) -> str:
+    """이름 비교용 키 — 공백과 가운뎃점을 무시한다 ('전기 · 수도 · 가스' = '전기·수도·가스')."""
+    return "".join(c for c in name if not c.isspace() and c not in "·ㆍ・")
+
+
+def apply_names(ind: dict, series: list) -> list:
+    """yaml 의 rename / require 를 적용한다 (통계표 개편으로 계열 이름이 바뀔 때)."""
+    table = {_name_key(k): v for k, v in (ind.get("rename") or {}).items()}
+    for s in series:
+        s["name"] = table.get(_name_key(s["name"]), s["name"])
+    names = {s["name"] for s in series if s.get("data")}
+    missing = [n for n in ind.get("require") or [] if n not in names]
+    if missing:
+        raise ValueError(f"필수 시리즈 없음 {missing} — 기존 아카이브 유지."
+                         f" 받은 이름: {sorted(names)[:12]}")
+    return series
+
+
 def merge_series(old_series: list, new_series: list) -> list:
     """아카이브 시리즈에 신규 수집분을 병합 (같은 날짜는 신규 값으로 갱신).
 
@@ -304,6 +322,13 @@ def main():
                 #   소스 파일 자체가 작아서 증분이 의미 없고, 계열 이름이 시간에 따라
                 #   바뀌는 경우(클리블랜드 나우캐스트의 '빈티지 · 2026-09 · …')에 필요하다.
                 #   병합하면 지나간 계열이 영원히 쌓인다.
+                #
+                # base: 지수 기준연도. 아카이브와 다르면 옛 지수에 새 지수를 이어 붙이지 않고
+                #   전체 기간을 새로 받아 통째로 바꾼다 (2026-12 소비자물가 2025=100 개편).
+                if old is not None and ind.get("base") and old.get("base") != ind["base"]:
+                    print(f"  [base] {ind['id']}: 기준연도 {old.get('base') or '기록 없음'}"
+                          f" → {ind['base']} — 전체 기간을 다시 받습니다")
+                    old = None
                 incremental = (not ind.get("always_full")) and old is not None \
                     and (archive_start_year(old) or 9999) <= target_start
                 ind["_start_year"] = (
@@ -313,7 +338,7 @@ def main():
                 ind["_has_archive"] = old is not None
 
                 try:
-                    series = fetch_fn(ind)
+                    series = apply_names(ind, fetch_fn(ind))
                 except Exception as e:  # 한 지표 실패가 전체를 막지 않도록
                     print(f"[fail] {ind['id']}: {e}")
                     failures.append(ind["id"])
@@ -359,7 +384,7 @@ def main():
                                       f" {fresh[:3]}{' …' if len(fresh) > 3 else ''} — 전체 기간으로 다시 받습니다")
                                 ind["_start_year"] = target_start
                                 try:
-                                    full = fetch_fn(ind)
+                                    full = apply_names(ind, fetch_fn(ind))
                                 except Exception as e:
                                     full = None
                                     print(f"  [warn] {ind['id']}: 전체 재수집 실패({e}) —"
@@ -410,6 +435,8 @@ def main():
                 "updated_at": datetime.now(KST).strftime("%Y-%m-%d %H:%M KST"),
                 "series": series,
             }
+            if ind.get("base"):
+                payload["base"] = ind["base"]
             # ECOS 가중치·대분류 (with_weights 지표) — 대시보드 기여도 계산용
             meta = ind.get("_weights_meta")
             if meta:

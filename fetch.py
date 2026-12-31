@@ -87,6 +87,9 @@ def apply_names(ind: dict, series: list) -> list:
     table = {_name_key(k): v for k, v in (ind.get("rename") or {}).items()}
     for s in series:
         s["name"] = table.get(_name_key(s["name"]), s["name"])
+        # 대분류·중분류가 같은 이름을 쓰면(집세 D / D01) 같은 날짜가 두 번 온다 → 한 번만 남긴다
+        if ind.get("base") and s.get("data"):
+            s["data"] = list({p["d"]: p for p in s["data"]}.values())
     names = {s["name"] for s in series if s.get("data")}
     missing = [n for n in ind.get("require") or [] if n not in names]
     if missing:

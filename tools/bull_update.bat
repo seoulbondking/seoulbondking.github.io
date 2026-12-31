@@ -3,7 +3,7 @@ setlocal
 REM ---------------------------------------------------------------
 REM  Bull Box flow update only (foreign / institutional net buying).
 REM  Skips the 5-7 min Macrobox fetch: pull, tools\bull_flow.py,
-REM  then commit + push docs\data\bull_flow.enc and nothing else.
+REM  then commit + push docs\data\bull_*.enc and nothing else.
 REM
 REM  Usage:
 REM      double-click                    -> keeps the window open at the end
@@ -11,7 +11,7 @@ REM      tools\bull_update.bat nopause   -> for Task Scheduler
 REM ---------------------------------------------------------------
 for %%I in ("%~dp0..") do set "PROJ=%%~fI"
 set LOG=%PROJ%\tools\update.log
-set ENC=docs/data/bull_flow.enc
+set ENC="docs/data/bull_*.enc"
 set RC=1
 cd /d "%PROJ%" || exit /b 1
 

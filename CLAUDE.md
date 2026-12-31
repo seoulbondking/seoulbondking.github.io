@@ -119,6 +119,7 @@ KOSIS 의 2020=100 표가 삭제됐다(err 21). yaml 의 `base` 가 아카이브
   섹터는 Bull Box 기업 목록이 먼저고, 나머지는 `tools/bull_sector.py` 가 업종·주요제품 낱말로 정한다
 - Bull Box 자료 갱신(하루 세 번): 프로젝트 공유 폴더의 `sector-site/update_box.py` 가 텔레그램 새 글·섹터 요약·언급 순위를 만들어 `docs/bullbox/` 의 `data.enc`·`buzz.enc`·`earn.enc` 를 PR 로 올린다. `data_old.enc`·`buzz_old.enc` 는 지난 글이고 주 1회만 바뀐다. 모두 손으로 고치지 않는다
 - 실적 전망(#earn, 기업 화면의 '실적과 전망'): 텔레그램에 올라온 증권사 보고서 PDF 표·요약 글·실적 공시 알림을 프로젝트 공유 폴더 `earnings/earn.py` 가 읽어 `docs/bullbox/earn.enc` 로 만든다. 위 갱신에 함께 돌고, 잘못 읽은 숫자는 `earnings/manual.json` 에 적어 고친다
+- 매크로 수급(#macro): 날짜가 적힌 분석 글이고 자동 갱신되지 않는다. 원본은 프로젝트 공유 폴더 `sector-site/macro/gen.py` 이고, `sector-site/encrypt.py` 로 `docs/bullbox/macro.enc` 를 만든다. 숫자는 `tools/bull_market.py`
 - 반도체 밸류체인 그림: 기업별 위치와 설명은 `docs/bullbox/chain.js` 에 있다. 반도체 기업을 추가하면 여기에도 한 줄 넣고 `node tools/bull_chain.js` 로 점검
 - 평문 보관분 `data/bull_*` 는 커밋 금지. 주문·잔고 API 는 부르지 않는다
 - Bull Box 비밀번호 설정을 새로 만들면 `PUB`(공개키)도 바꿔야 화면에서 열린다

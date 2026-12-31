@@ -440,7 +440,9 @@ function flowRank(){
  v.replaceChildren(ctl,g,el('p','stat',(span>1?md(D.at(-Math.min(span,D.length)))+'~':'')+md(D.at(-1))+' 기준. Bull Box에 있는 국내 상장사 '+Object.keys(FL.firms).length+'곳 안에서의 순위이고, 금액 기준이라 큰 회사가 위에 오기 쉽습니다. 추천 순위가 아닙니다.'))}
 /* 많이 언급된 종목(sector-site/buzz.py 가 만든 buzz.enc). posts[].w 는 몇 주 전인지(0 = 최근 7일) */
 let BZ,bzN=4,bzBy='n',bzSmall=false,bzMax=30;
-const bzFile=()=>BZ||(BZ=(PK?get('buzz.enc').then(e=>open2(e,'bullbox')):get('buzz.json')).then(b=>{for(const p of b.posts){p.c=b.chs[p.c];p.id=p.u}return b}).catch(()=>{BZ=null;return null}));
+const bzGet=n=>PK?get(n+'.enc').then(e=>open2(e,'bullbox')):get(n+'.json');
+/* 지난 글 본문은 buzz_old 에 따로 있다(일주일에 한 번만 바뀜) */
+const bzFile=()=>BZ||(BZ=Promise.all([bzGet('buzz'),bzGet('buzz_old').catch(()=>({x:{}}))]).then(([b,o])=>{for(const p of b.posts){p.c=b.chs[p.c];p.id=p.u;p.x??=o.x[p.u]??'본문을 불러오지 못했습니다. 텔레그램에서 열어 주세요.'}return b}).catch(()=>{BZ=null;return null}));
 function bzStat(r,B){
  const wk=Array(8).fill(0),by={};let n=0;
  for(const i of r.p){const p=B.posts[i];wk[p.w]++;if(p.w<bzN){n++;by[p.c]=(by[p.c]||0)+1}}
@@ -458,7 +460,7 @@ function buzz(){
   const seg=(o,on,set,lab)=>{const g=el('div','mode');g.setAttribute('role','group');g.setAttribute('aria-label',lab);for(const [k,x] of o){const b=btn(x,()=>{set(k);bzMax=30;buzz()},'');b.setAttribute('aria-pressed',on===k);g.append(b)}return g};
   const c=card(),ctl=el('div','ctl'),u=el('ul','bz mt'),act=el('div','act'),say=L.slice(0,3).map(x=>x.r.n+'('+(bzBy==='ch'?x.ch+'개 채널':bzBy==='up'?'+'+Math.round(x.up)+'건':x.n+'건')+')').join(', ');
   c.append(el('p','lead',L.length?'최근 '+bzN+'주 동안 '+{n:'가장 많이 언급된 종목은 ',ch:'가장 많은 채널이 언급한 종목은 ',up:'언급이 가장 많이 늘어난 종목은 '}[bzBy]+say+'입니다.':'해당 종목이 없습니다.'),ctl,
-   el('p','stat',day(bzN*7-1)+'~'+day(0)+'. 막대는 최근 8주의 주별 언급 수이고, 초록색이 고른 기간입니다. 종목을 누르면 글이 나옵니다.'),u,act);
+   el('p','stat',day(bzN*7-1)+'~'+day(0)+', '+when(B.to)+' 글까지. 매일 세 번(오전 8시, 오후 1시, 6시쯤) 갱신합니다. 막대는 최근 8주의 주별 언급 수이고, 초록색이 고른 기간입니다. 종목을 누르면 글이 나옵니다.'),u,act);
   ctl.classList.add('mt');ctl.append(seg([[1,'1주'],[4,'4주'],[8,'8주']],bzN,k=>bzN=k,'기간'),seg([['n','글 수'],['ch','채널 수'],...(bzN<8?[['up','늘어난 순']]:[])],bzBy,k=>bzBy=k,'정렬'),seg([[false,'전체'],[true,'시총 5조 미만']],bzSmall,k=>bzSmall=k,'시가총액'));
   const put=(a,z)=>L.slice(a,z).forEach((x,i)=>u.append(bzRow(x,a+i+1,B))),more=()=>{act.replaceChildren();if(L.length>bzMax)act.append(btn('30개 더 보기',()=>{put(bzMax,bzMax+30);bzMax+=30;more()}))};put(0,bzMax);more();
   const h=card('세는 방법','mt'),w=el('ul','side');

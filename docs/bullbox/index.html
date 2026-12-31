@@ -98,7 +98,23 @@ input,select{min-height:38px;padding:6px 11px;border:1px solid var(--line);borde
 .bz .no{color:var(--mute);text-align:right;font-variant-numeric:tabular-nums}.bz b{font-size:14.5px}.bz small{display:block;color:var(--mute);font-size:12.5px;line-height:1.45}.bz .num small{font-weight:400}.bz .go{color:var(--mute);font-size:12px}
 .wk{display:flex;align-items:flex-end;gap:3px;height:30px}.wk i{flex:1;background:var(--mute);opacity:.4;border-radius:2px 2px 0 0;min-height:1px}.wk i.on{background:var(--act);opacity:1}
 .bz .open{padding:0 8px 14px}.bz .open p{margin-bottom:8px}
+/* 반도체 밸류체인 그림 */
+.vc{display:grid;gap:22px;margin-top:12px}.vs{position:relative;display:grid;grid-template-columns:150px minmax(0,1fr);gap:8px 14px;background:var(--soft);border-radius:12px;padding:12px}
+.vs+.vs:before{content:"▼";position:absolute;top:-21px;left:76px;font-size:12px;line-height:20px;color:var(--mute)}
+.vh b{display:block;font-size:14.5px;color:var(--head);line-height:1.4}.vh span,.vn{font-size:12.5px;color:var(--mute);line-height:1.5}.vb{display:grid;gap:8px;min-width:0}
+.vr{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:6px}.vm{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.vt{display:grid;gap:5px;align-content:start;border:1px solid var(--line);border-radius:9px;padding:7px 6px}.vt>b{font-size:13px;color:var(--head);text-align:center}
+.vk{display:block;width:100%;text-align:left;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:6px 9px;font-size:13px;line-height:1.45;min-height:40px;min-width:0}
+button.vk:hover{border-color:var(--act)}.vk small{color:var(--mute);font-size:12px;margin-left:5px;white-space:nowrap}.vk.no{border-style:dashed;background:none;color:var(--mute)}.vk em{display:block;font-style:normal;font-weight:700}
+.vk.on{background:var(--act);border-color:var(--act);color:var(--onact)}.vk.on small{color:inherit}.vk.see{box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--act)}
+.full .vk{cursor:default}.full .vk.on{background:var(--actbg);color:inherit}.vf{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}.vf button,.vf a{border:1px solid var(--line);border-radius:7px;background:var(--card);color:var(--ink);padding:3px 8px;min-height:30px;font-size:13px;line-height:1.5;text-decoration:none;text-align:left}
+.vf button:hover,.vf a:hover{border-color:var(--act)}.vf [aria-pressed=true],.vf .me{background:var(--act);border-color:var(--act);color:var(--onact);font-weight:700}
+.vi{margin-top:14px;border:1px solid var(--line);border-left:4px solid var(--act);border-radius:8px;padding:12px 14px;background:var(--card)}.vi h4{font-size:15px;color:var(--head)}.vi h4+dl,.vi .vf{margin-top:6px}
+.vi section+section{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}.vi dl{display:grid;grid-template-columns:6.4em minmax(0,1fr);gap:3px 10px;font-size:13.5px}.vi dt{color:var(--mute)}
+.vi.fix{position:sticky;top:8px;z-index:4;margin:12px 0 0;box-shadow:0 4px 16px rgba(20,40,80,.16);max-height:46vh;overflow:auto}
 [hidden]{display:none!important}
+@media(max-width:760px){.vs{grid-template-columns:minmax(0,1fr);padding:10px}.vs+.vs:before{left:50%}.vm{grid-template-columns:minmax(0,1fr)}.vt{grid-template-columns:4.6em repeat(3,minmax(0,1fr));align-items:center}.vt>b{text-align:left}.full .vt{grid-template-columns:minmax(0,1fr)}.vr{grid-template-columns:repeat(auto-fit,minmax(110px,1fr))}.full .vr{grid-template-columns:minmax(0,1fr)}
+.vk,.vf button,.vf a{min-height:44px;display:block}.vf a,.vf button{display:inline-flex;align-items:center;padding:3px 11px}.vi dl{grid-template-columns:minmax(0,1fr);gap:0}.vi dd{margin-bottom:6px}.vi.fix{top:62px;max-height:38vh}}
 @media(max-width:480px){.bz>li>button{grid-template-columns:1.5em minmax(0,1fr) 64px 4.4em;gap:0 8px;padding:8px 0}.bz .go{display:none}.wk{gap:2px}.bz .open{padding:0 0 14px}.ftab th,.ftab td{padding:6px 4px;font-size:12.5px}}
 @media(max-width:1000px){.cols{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:760px){.layout{display:block}nav{width:auto;display:flex;overflow-x:auto;padding:6px 10px;border:0;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5;scrollbar-width:none}nav b{display:none}nav a{padding:10px 13px;min-height:44px;margin:0}
@@ -120,6 +136,7 @@ header{padding:8px 16px}main{padding:14px 16px 40px}.search{margin:0;width:100%}
 <div id="view"><p>불러오는 중입니다.</p></div>
 <p id="foot"></p>
 </main></div>
+<script src="chain.js"></script>
 <script>
 {
 const $=i=>document.getElementById(i);
@@ -171,11 +188,53 @@ let mode='sum',cur='market';
 const mark=id=>{for(const a of $('nav').querySelectorAll('a')){const on=a.hash==='#'+id;if(on){a.setAttribute('aria-current','page');const n=$('nav');n.scrollLeft=a.offsetLeft-(n.clientWidth-a.offsetWidth)/2}else a.removeAttribute('aria-current')}};
 const card=(t,c='')=>{const d=el('section','card '+c);if(t)d.append(el('h3','',t));return d};
 const firmRow=(f,sub)=>{const a=el('a','firm');a.href='#co='+encodeURIComponent(f.n);a.append(el('b','',f.n),el('span','',sub),el('i',f.c?'':'z',f.c?'메시지 '+f.c:'메시지 없음'));return a};
-function modes(s){const m=[['sum','요약'],...(s.groups.length?[['co','기업']]:[]),['msg','메시지']];if(mode==='co'&&!s.groups.length)mode='sum';
+function modes(s){const m=[['sum','요약'],...(s.groups.length?[['co','기업']]:[]),...(s.id==='semis'&&CH?[['map','밸류체인']]:[]),['msg','메시지']];if(mode==='co'&&!s.groups.length||mode==='map'&&(s.id!=='semis'||!CH))mode='sum';
  $('mode').replaceChildren(...m.map(([k,x])=>{const b=btn(x,()=>{mode=k;sector(cur)},'');b.setAttribute('aria-pressed',mode===k);return b}))}
 function firms(s,at){
  const g=el('div','cats');for(const c of s.groups){const d=card(c.t);for(const f of c.f)d.append(firmRow(f,f.b));g.append(d);if(c.t===at)requestAnimationFrame(()=>d.scrollIntoView({block:'start'}))}
  return [g,el('p','stat','기업마다 대표 사업을 기준으로 나눴고, 메시지 수는 이번에 모은 글에서 이름이 나온 횟수입니다. 추천 순위가 아닙니다.')]}
+/* 반도체 밸류체인 그림. 자료는 chain.js. own = 강조할 기업, o.full 이면 칸마다 기업 이름을 모두 적는다 */
+const CH=typeof CHAIN==='undefined'?null:CHAIN;
+const coLink=(n,c)=>{const a=el('a',c,n);a.href='#co='+encodeURIComponent(n);return a};
+const chPath=k=>{const c=CH.cells[k];return CH.stages[c.at].t+' > '+c.t};
+function chainMap(own,o){
+ const mine=new Set((CH.firms[own]||[]).map(x=>x[0])),w=el('div','vc'+(o.full?' full':''));
+ const cell=(k,t)=>{const c=CH.cells[k];if(!c)return el('div','vk no',t+' –');
+  const on=mine.has(k),b=o.full?el('div','vk'):btn('',()=>o.open(k),'vk');if(on)b.classList.add('on');b.dataset.k=k;b.append(t,el('small','',c.f.length+'곳'));
+  if(o.full){const f=el('div','vf');for(const n of c.f){const q=btn(n,()=>o.pick(n,q),'');q.setAttribute('aria-pressed',n===own);f.append(q)}b.append(f)}
+  else{b.setAttribute('aria-label',chPath(k)+', 기업 '+c.f.length+'곳'+(on?', '+own+' 위치':''));if(on)b.append(el('em','',own))}
+  return b};
+ const row=a=>{const r=el('div','vr');r.append(...a.map(k=>cell(k,CH.cells[k].t)));return r};
+ CH.stages.forEach((s,i)=>{const d=el('section','vs'),h=el('div','vh'),b=el('div','vb');h.append(el('b','',i+1+'. '+s.t),el('span','',s.d));
+  if(s.rowT)b.append(el('p','vn',s.rowT));b.append(row(s.row));
+  if(s.steps){const m=el('div','vm');for(const [k,t,x] of s.steps){const c=el('div','vt'),q=el('b','',t);q.title=x;c.append(q);for(const z in CH.kinds)c.append(cell(k+z,CH.kinds[z]));m.append(c)}b.append(el('p','vn',s.stepT),m)}
+  if(s.foot)b.append(row(s.foot));d.append(h,b);w.append(d)});
+ return w}
+const chDl=a=>{const d=el('dl');for(const [t,x] of a)d.append(el('dt','',t),el('dd','',x));return d};
+const chFor=k=>{const c=CH.cells[k],s=CH.stages[c.at].steps?.find(s=>k.startsWith(s[0]));return[...(s?[['공정',s[1]+': '+s[2]]]:[]),['쓰임새',c.d],['누가 쓰나',c.u]]};
+const chPeers=(k,n)=>{const f=el('div','vf');f.append(...CH.cells[k].f.map(x=>x===n?el('a','me',x):coLink(x,'')));return f};
+function chainCard(n){
+ if(!CH||!CH.firms[n])return null;
+ const L=CH.firms[n],c=card('반도체에서 어디에 속하나'),info=el('div','vi');info.setAttribute('aria-live','polite');
+ const see=k=>{for(const b of map.querySelectorAll('.vk'))b.classList.toggle('see',b.dataset.k===k)};
+ const home=()=>{see('');info.replaceChildren(...L.map(([k,x])=>{const s=el('section');s.append(el('h4','',chPath(k)),chDl([['만드는 것',x],...chFor(k)]),el('p','stat','같은 칸에 있는 기업'),chPeers(k,n));return s}))};
+ const open=k=>{if(L.some(x=>x[0]===k))return home();see(k);const s=el('section');s.append(el('h4','',chPath(k)),chDl(chFor(k)),chPeers(k,n));const a=el('div','act');a.append(btn(n+' 위치로 돌아가기',home));s.append(a);info.replaceChildren(s)};
+ const map=chainMap(n,{open}),a=el('div','act');home();
+ a.append(btn('기업 이름까지 전체 그림 보기',()=>{mode='map';chSel=n;location.hash='semis'}));
+ c.append(el('p','lead',L.map(x=>chPath(x[0])).join(', ')),el('p','stat','초록색 칸이 '+n+' 위치입니다. 다른 칸을 누르면 그 칸의 설명과 기업이 나옵니다.'),map,info,a);return c}
+let chSel='';
+function chainAll(s){
+ const c=card('반도체 밸류체인'),info=el('div','vi fix'),hold=el('div');info.setAttribute('aria-live','polite');
+ const pick=(n,q)=>{const y=q&&q.getBoundingClientRect().top;chSel=q&&n===chSel?'':n;info.hidden=!chSel;
+  for(const b of hold.querySelectorAll('.vk')){let on=false;for(const x of b.querySelectorAll('button')){const me=x.textContent===chSel;x.setAttribute('aria-pressed',me);on||=me}b.classList.toggle('on',on)}
+  if(chSel){const h=el('h4');h.append(coLink(n,''));info.replaceChildren(h,...CH.firms[n].map(([k,x])=>{const q=el('section');q.append(chDl([[chPath(k),x],['쓰임새',CH.cells[k].d]]));return q}));const a=coLink(n,'');a.textContent='주가·수급·메시지 보기';const p=el('p','stat');p.append(a);info.append(p)}
+  /* 설명 칸이 나타나고 사라져도 누른 자리가 움직이지 않게 한다 */
+  if(q&&q.isConnected)scrollBy(0,q.getBoundingClientRect().top-y)};
+ hold.append(chainMap('',{full:true,pick}));
+ const all=s.groups.flatMap(g=>g.f.map(f=>f.n)),miss=all.filter(n=>!CH.firms[n]);
+ c.append(el('p','stat','위에서 아래로 칩이 만들어지는 순서입니다. 기업을 누르면 속한 칸이 모두 표시되고, 무엇을 만드는지 나옵니다.'),info,hold,
+  el('p','stat','Bull Box에 있는 반도체 기업만 넣었고, 여러 사업을 하는 기업은 여러 칸에 나옵니다. 거래소에 신고된 주요제품과 기사 등을 바탕으로 직접 나눈 것이라 모든 사업을 담지는 못했습니다.'+(miss.length?' 아직 자리를 정하지 않은 기업: '+miss.join(', '):'')));
+ pick(CH.firms[chSel]?chSel:'');return c}
 /* 종목별 외국인·기관 수급 (tools/bull_flow.py 가 만든 bull_flow.enc). 금액은 억원, 빈 날은 null */
 const WHO=[['frgn','외국인'],['orgn','기관'],['prsn','개인']];
 const eok=x=>{const a=Math.abs(x),s=x>0?'+':x<0?'−':'';return a>=1e4?s+(a/1e4).toFixed(2)+'조':s+(a>=10?Math.round(a).toLocaleString():a.toFixed(1).replace('.0',''))+'억'};
@@ -486,10 +545,11 @@ function firm(n){
  const c=card();c.append(el('p','lead',F.b),el('p','stat','분류: '+hits.map(([a,b])=>a.name+' > '+b.t).join(', ')));
  for(const x of S.sectors)for(const t of x.topics)if(t.g.includes(F.i)){const e=topic(t);e.firstChild.textContent=x.name+', '+t.tag;c.append(e)}
  const back=el('div','act');back.append(btn(s.name+' 기업 목록으로',()=>{mode='co';location.hash=s.id}));c.append(back);
- v.replaceChildren(...[priceCard(n),flowCard(n)].filter(Boolean),c,feed(n+' 메시지',p=>(p.g||[]).includes(F.i),'',true))}
+ v.replaceChildren(...[chainCard(n),priceCard(n),flowCard(n)].filter(Boolean),c,feed(n+' 메시지',p=>(p.g||[]).includes(F.i),'',true))}
 function sector(id){
  const s=S.sectors.find(x=>x.id===id)||S.sectors[0],v=$('view');cur=s.id;mark(s.id);$('ttl').textContent=s.name;$('mode').hidden=false;modes(s);
  if(mode==='co'){v.replaceChildren(...firms(s));return}
+ if(mode==='map'){v.replaceChildren(chainAll(s));return}
  if(mode==='msg'){v.replaceChildren(feed('메시지 모아보기',p=>p.s.includes(s.id),'글'));return}
  const main=card();main.append(el('p','lead',s.lead),...s.topics.map(topic));
  const as=el('div'),c=card('추가로 확인할 것','side'),ul=el('ul');

@@ -116,7 +116,7 @@ KOSIS 의 2020=100 표가 삭제됐다(err 21). yaml 의 `base` 가 아카이브
   `tools/bull_all.py` 가 node 로 같은 코드를 돌려 찾은 것만 `docs/data/bull_cup.enc` 로 올린다. 시세는 KIS 가 아니라
   GitHub 공개 자료(FinanceData)라 하루치가 몇 초다. 기준을 고치면 `node tools/bull_cup.js`(점검)·`--history`(과거 성과)
   섹터는 Bull Box 기업 목록이 먼저고, 나머지는 `tools/bull_sector.py` 가 업종·주요제품 낱말로 정한다
-- 많이 언급된 종목(#buzz): 자료는 `docs/bullbox/buzz.enc`(순위·새 글)와 `buzz_old.enc`(지난 글 본문, 주 1회). 이 저장소가 아니라 프로젝트 공유 폴더의 `sector-site/buzz.py` 가 텔레그램 공개 채널 글을 세어 만들고, 같은 폴더의 `update_buzz.py` 가 하루 세 번 PR 로 올린다
+- Bull Box 자료 갱신(하루 세 번): 프로젝트 공유 폴더의 `sector-site/update_box.py` 가 텔레그램 새 글·섹터 요약·언급 순위를 만들어 `docs/bullbox/` 의 `data.enc`·`buzz.enc` 를 PR 로 올린다. `data_old.enc`·`buzz_old.enc` 는 지난 글이고 주 1회만 바뀐다. 넷 다 손으로 고치지 않는다
 - 평문 보관분 `data/bull_*` 는 커밋 금지. 주문·잔고 API 는 부르지 않는다
 - Bull Box 비밀번호 설정을 새로 만들면 `PUB`(공개키)도 바꿔야 화면에서 열린다
 

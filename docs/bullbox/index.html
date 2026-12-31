@@ -78,6 +78,9 @@ input,select{min-height:38px;padding:6px 11px;border:1px solid var(--line);borde
 .plot svg{display:block;width:100%;height:210px;outline-offset:2px}.plot text{fill:var(--mute);font-size:11.5px}.plot .g{stroke:var(--line)}.plot .z{stroke:var(--mute)}.plot path{fill:none;stroke-width:2;stroke-linejoin:round}
 .plot .fr{stroke:var(--fr)}.plot .og{stroke:var(--og)}.plot circle{fill:var(--card);stroke-width:2}
 .tip{position:absolute;top:44px;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:12.5px;box-shadow:0 2px 10px rgba(20,40,80,.14);white-space:nowrap;font-variant-numeric:tabular-nums}.tip b{display:block}
+.px{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;margin-bottom:10px}.px b{font-size:24px;color:var(--head);font-variant-numeric:tabular-nums}.px .num{font-size:15px}.px span:last-child{color:var(--mute);font-size:13px}
+.pr .mode{margin-bottom:4px}.pr .plot{margin-top:8px}.pr svg{height:340px;touch-action:pan-y}.plot .cu{stroke:var(--up);fill:var(--up)}.plot .cd{stroke:var(--down);fill:var(--down)}.plot .vo{opacity:.45;stroke:none}.plot .m1{stroke:var(--ink);stroke-width:1.5}.plot .m2{stroke:var(--mute);stroke-width:1.5;stroke-dasharray:5 3}
+.key.m1{background:var(--ink)}.key.m2{background:repeating-linear-gradient(90deg,var(--mute) 0 5px,transparent 5px 7px)}
 .scroll{overflow-x:auto}.fl details{margin-top:12px}.fl summary{cursor:pointer;color:var(--act);font-size:13.5px;min-height:36px;display:flex;align-items:center}
 .rank{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:14px;align-items:start}.rank .card{margin:0;padding:16px 12px 10px}.rank h3{padding:0 8px}
 .rk{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:7px 8px;min-height:44px;border-top:1px solid var(--line);color:inherit;text-decoration:none;align-items:center;border-radius:6px}.rk:hover{background:var(--soft)}
@@ -171,6 +174,51 @@ const sumN=(a,n)=>{const v=a.slice(-n).filter(x=>x!=null);return v.length?v.redu
 const streak=a=>{let n=0;for(let i=a.length-1;i>=0&&a[i]!=null&&a[i]&&(a[i]>0)===(a[a.length-1]>0);i--)n++;return a.at(-1)>0?n:-n};
 const run=n=>n?(Math.abs(n)>1?Math.abs(n)+'일 연속':'하루')+' '+(n>0?'순매수':'순매도'):'매매 없음';
 const md=d=>d.slice(5).replace('-','.');
+const NS='http://www.w3.org/2000/svg',sv=(t,a,x)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(x!=null)e.textContent=x;return e};
+/* 주가 일봉: 지난달까지는 bull_price.enc(처음 기업을 열 때 한 번 받음), 이번 달은 수급 파일 안의 price */
+let PB,span2=130;
+const basePrice=()=>PB||(PB=(PK?get('../data/bull_price.enc').then(e=>open2(e,'bullflow')):get('price.json')).catch(()=>{PB=null;return null}));
+function bars(n,B){const o=[];for(const src of [B,FL.price]){const f=src&&src.firms[n];if(!f)continue;src.days[f.m].forEach((d,i)=>{if(f.c[i]!=null)o.push({d,o:f.o[i],h:f.h[i],l:f.l[i],c:f.c[i],v:f.v[i]})})}return o}
+function priceCard(n){
+ const f=FL&&FL.price&&FL.price.firms[n];if(!f&&!(FL&&FL.price))return null;
+ const c=card('주가','pr'),w=el('p','stat','차트를 불러오는 중입니다.');c.append(w);
+ basePrice().then(B=>{const A=bars(n,B);if(!A.length){c.remove();return}
+  const cur={KR:'원',US:'달러',JP:'엔',CN:'위안'}[(f||B.firms[n]).m],dec=cur==='원'||cur==='엔'?0:2,F=x=>x.toLocaleString('ko-KR',{minimumFractionDigits:dec,maximumFractionDigits:dec});
+  const z=A.at(-1),y=A.at(-2),yr=A.slice(-250),top=el('div','px');top.append(el('b','',F(z.c)+cur));
+  if(y){const k=z.c-y.c,r=k/y.c*100;top.append(el('span','num '+(k>0?'u':k<0?'d':''),(k>0?'+':k<0?'−':'')+F(Math.abs(k))+' ('+(k>0?'+':k<0?'−':'')+Math.abs(r).toFixed(2)+'%)'))}
+  top.append(el('span','',md(z.d)+' 종가, 최근 1년 '+F(Math.min(...yr.map(x=>x.l)))+' ~ '+F(Math.max(...yr.map(x=>x.h)))));
+  const g=el('div','mode'),hold=el('div');g.setAttribute('role','group');g.setAttribute('aria-label','차트 기간');
+  const draw=()=>{g.replaceChildren(...[[22,'1개월'],[65,'3개월'],[130,'6개월'],[260,'1년']].map(([k,x])=>{const b=btn(x,()=>{span2=k;draw()},'');b.setAttribute('aria-pressed',span2===k);return b}));hold.replaceChildren(candles(A,span2,F))};
+  draw();w.remove();c.append(top,g,hold,el('p','stat','한국투자증권 자료, 수정주가 일봉. '+(cur==='원'?'한국거래소 체결분 기준입니다.':'현지 거래일과 현지 통화 기준입니다.')+(B?'':' 지난달까지의 자료를 불러오지 못해 이번 달만 보입니다.')))});
+ return c}
+function candles(A,N,F){
+ const from=Math.max(0,A.length-N),V=A.slice(from),ma=k=>V.map((_,i)=>{const j=from+i;if(j<k-1)return null;let s=0;for(let q=j-k+1;q<=j;q++)s+=A[q].c;return s/k});
+ const M=[['m1','20일 평균',ma(20)],['m2','60일 평균',ma(60)]],box=el('div','plot'),lg=el('div','lg'),svg=sv('svg',{role:'img',tabindex:0,'aria-label':'최근 '+V.length+'거래일 주가. '+F(V[0].c)+'에서 '+F(V.at(-1).c)}),tip=el('div','tip');tip.hidden=true;
+ for(const [k,x,a] of M)if(a.some(v=>v!=null)){const s=el('span');s.append(el('i','key '+k),x);lg.append(s)}
+ box.append(lg,svg,tip);
+ let lo=Math.min(...V.map(x=>x.l)),hi=Math.max(...V.map(x=>x.h));if(hi===lo){hi*=1.01;lo*=.99}
+ for(const [,,a] of M)for(const v of a)if(v!=null){lo=Math.min(lo,v);hi=Math.max(hi,v)}
+ const raw=(hi-lo)/4,m=10**Math.floor(Math.log10(raw)),st=[1,2,5,10].map(x=>x*m).find(x=>x>=raw),pd=(hi-lo)*.03;lo-=pd;hi+=pd;
+ const H=340,T=6,P=246,VT=262,VB=H-22,vm=Math.max(...V.map(x=>x.v),1),Y=v=>T+(hi-v)/(hi-lo)*(P-T),n=V.length;
+ const l=Math.max(...[lo,hi].map(x=>F(x).length))*6.6+12,r=6;let W=0,cur,X,bw;
+ const draw=()=>{const w=svg.clientWidth;if(!w||w===W)return;W=w;bw=(W-l-r)/n;X=i=>l+bw*(i+.5);svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.replaceChildren();
+  for(let v=Math.ceil(lo/st)*st;v<=hi;v+=st)svg.append(sv('line',{class:'g',x1:l,x2:W-r,y1:Y(v),y2:Y(v)}),sv('text',{x:l-6,y:Y(v)+4,'text-anchor':'end'},F(v)));
+  svg.append(sv('line',{class:'g',x1:l,x2:W-r,y1:VB,y2:VB}),sv('text',{x:l-6,y:VT+10,'text-anchor':'end'},'거래량'));
+  const k=Math.min(n,W<500?3:5);for(let q=0;q<k;q++){const i=k>1?Math.round(q*(n-1)/(k-1)):0;svg.append(sv('text',{x:q?q===k-1?W-r:X(i):l,y:H-4,'text-anchor':q?q===k-1?'end':'middle':'start'},(N>200?V[i].d.slice(2,4)+'.':'')+md(V[i].d)))}
+  const b=Math.max(1,Math.min(12,bw*.68));
+  V.forEach((x,i)=>{const pv=A[from+i-1],e=x.c>x.o||x.c===x.o&&(!pv||x.c>=pv.c)?'cu':'cd',cx=X(i),t=Y(Math.max(x.o,x.c)),z=Math.max(1,Math.abs(Y(x.o)-Y(x.c)));
+   svg.append(sv('line',{class:e,x1:cx,x2:cx,y1:Y(x.h),y2:Y(x.l)}),sv('rect',{class:e,'stroke-width':0,x:cx-b/2,y:t,width:b,height:z}));
+   const vh=x.v/vm*(VB-VT);svg.append(sv('rect',{class:e+' vo',x:cx-b/2,y:VB-vh,width:b,height:vh}))});
+  for(const [c,,a] of M){let d='',on=false;a.forEach((v,i)=>{if(v==null){on=false;return}d+=(on?'L':'M')+X(i).toFixed(1)+' '+Y(v).toFixed(1);on=true});if(d)svg.append(sv('path',{class:c,d}))}
+  cur=sv('g',{});svg.append(cur)};
+ let at=n-1;const show=i=>{at=Math.max(0,Math.min(n-1,i));const x=V[at],px=X(at),pv=A[from+at-1],ch=pv?(x.c/pv.c-1)*100:null;cur.replaceChildren(sv('line',{class:'z',x1:px,x2:px,y1:T,y2:VB}));
+  tip.replaceChildren(el('b','',x.d.replaceAll('-','.')),el('div','','종가 '+F(x.c)+(ch==null?'':' ('+(ch>0?'+':ch<0?'−':'')+Math.abs(ch).toFixed(2)+'%)')),el('div','','시가 '+F(x.o)+', 고가 '+F(x.h)+', 저가 '+F(x.l)),el('div','','거래량 '+Math.round(x.v).toLocaleString()+'주'));
+  tip.hidden=false;tip.style.top='26px';tip.style.left=Math.max(0,Math.min(W-tip.offsetWidth,px>W/2?px-tip.offsetWidth-12:px+12))+'px'};
+ const hide=()=>{tip.hidden=true;cur&&cur.replaceChildren()};
+ for(const e of ['pointermove','pointerdown'])svg.addEventListener(e,e=>show(Math.floor((e.clientX-svg.getBoundingClientRect().left-l)/bw)));
+ svg.addEventListener('pointerleave',hide);svg.addEventListener('blur',hide);
+ svg.addEventListener('keydown',e=>{const s={ArrowLeft:-1,ArrowRight:1}[e.key];if(s){e.preventDefault();show(tip.hidden?n-1:at+s)}});
+ new ResizeObserver(()=>{hide();draw()}).observe(box);requestAnimationFrame(draw);return box}
 function flowCard(n){
  const f=FL&&FL.firms[n];if(!f)return null;
  const c=card('외국인·기관 수급','fl'),D=FL.days;
@@ -184,7 +232,6 @@ function flowCard(n){
  const s=el('div','scroll');s.append(y);d.append(el('summary','','최근 20일 일별로 보기'),s);c.append(d);
  c.append(el('p','stat','한국투자증권 자료, 한국거래소 체결분 기준. '+md(D.at(-1))+' 마감까지이며 당일 값은 다음 날 오전에 다시 확인해 고칩니다.'));return c}
 function plot(f,D){
- const NS='http://www.w3.org/2000/svg',sv=(t,a,x)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(x!=null)e.textContent=x;return e};
  const cum=a=>{let s=0;return a.map(x=>s+=x||0)},L=[['fr','외국인',cum(f.frgn)],['og','기관',cum(f.orgn)]];
  const box=el('div','plot'),lg=el('div','lg'),svg=sv('svg',{role:'img',tabindex:0,'aria-label':'최근 '+D.length+'일 누적 순매수. 외국인 '+eok(L[0][2].at(-1))+', 기관 '+eok(L[1][2].at(-1))}),tip=el('div','tip');tip.hidden=true;
  for(const [k,x] of L){const s=el('span');s.append(el('i','key '+k),x);lg.append(s)}
@@ -226,7 +273,7 @@ function firm(n){
  const c=card();c.append(el('p','lead',F.b),el('p','stat','분류: '+hits.map(([a,b])=>a.name+' > '+b.t).join(', ')));
  for(const x of S.sectors)for(const t of x.topics)if(t.g.includes(F.i)){const e=topic(t);e.firstChild.textContent=x.name+', '+t.tag;c.append(e)}
  const back=el('div','act');back.append(btn(s.name+' 기업 목록으로',()=>{mode='co';location.hash=s.id}));c.append(back);
- v.replaceChildren(c,...[flowCard(n)].filter(Boolean),feed(n+' 메시지',p=>(p.g||[]).includes(F.i),'',true))}
+ v.replaceChildren(...[priceCard(n),flowCard(n)].filter(Boolean),c,feed(n+' 메시지',p=>(p.g||[]).includes(F.i),'',true))}
 function sector(id){
  const s=S.sectors.find(x=>x.id===id)||S.sectors[0],v=$('view');cur=s.id;mark(s.id);$('ttl').textContent=s.name;$('mode').hidden=false;modes(s);
  if(mode==='co'){v.replaceChildren(...firms(s));return}

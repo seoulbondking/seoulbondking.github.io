@@ -1,6 +1,6 @@
 """Bull Box 종목별 외국인·기관 수급 수집 (한국투자증권 Open API).
 
-fetch.py 가 맨 끝에 부른다. 따로 돌릴 때:
+fetch.py 가 맨 끝에 부른다. 수급만 받아 올리려면 tools\\bull_update.bat. 따로 돌릴 때:
     python tools/bull_flow.py            # 증분
     python tools/bull_flow.py --full     # 보관분을 버리고 최근 KEEP 영업일을 다시 받는다
     python tools/bull_flow.py 005930     # 그 종목만 받아 화면에 표로 보여 준다 (저장 안 함, 숫자 대조용)
@@ -13,7 +13,8 @@ fetch.py 가 맨 끝에 부른다. 따로 돌릴 때:
 이 스크립트는 토큰 발급과 투자자별 시세 조회(GET)만 부른다. 주문·잔고 주소는 쓰지 않는다.
 
 결과: docs/data/bull_flow.enc  Bull Box 비밀번호로만 열린다. 공개키로 잠그므로 비밀번호가 필요 없다.
-보관: data/bull_flow.json      평문이라 커밋하지 않는다 (.gitignore). 지워지면 다시 받는다.
+      docs/data/bull_price.enc 주가 일봉 1년치 (bull_price.py 참고)
+보관: data/bull_*.json         평문이라 커밋하지 않는다 (.gitignore). 지워지면 다시 받는다.
 종목: tools/bull_codes.json    {종목코드: Bull Box 기업명}
 """
 import base64
@@ -22,16 +23,23 @@ import json
 import os
 import statistics
 import sys
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import requests
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+from tools import bull_price  # noqa: E402
+
 CODES = ROOT / "tools" / "bull_codes.json"
 ARCHIVE = ROOT / "data" / "bull_flow.json"
 OUT = ROOT / "docs" / "data" / "bull_flow.enc"
+PRICE_ARCHIVE = ROOT / "data" / "bull_price.json"
+PRICE_OUT = ROOT / "docs" / "data" / "bull_price.enc"
 KST = timezone(timedelta(hours=9))
 KEEP = 60           # 화면에 싣는 영업일 수
 CLOSE_HM = 1540     # 이 시각 전에는 당일 값을 부르지 않는다
@@ -51,9 +59,10 @@ class Kis:
                      else "https://openapi.koreainvestment.com:9443")
         self.key = os.environ["KIS_APP_KEY"].strip()
         self.sec = os.environ["KIS_APP_SECRET"].strip()
-        self.gap = 1.05 if self.mock else 0.12
-        self.last = 0.0
-        self.s = requests.Session()
+        self.gap = 1.05 if self.mock else 0.07
+        self.next = 0.0
+        self.lock = threading.Lock()
+        self.local = threading.local()
         self.token = self._token()
 
     def _token(self):
@@ -66,7 +75,7 @@ class Kis:
         except (OSError, ValueError, KeyError, TypeError):
             pass
         try:
-            r = self.s.post(self.base + "/oauth2/tokenP", timeout=20, json={
+            r = requests.post(self.base + "/oauth2/tokenP", timeout=20, json={
                 "grant_type": "client_credentials", "appkey": self.key, "appsecret": self.sec})
         except requests.RequestException as e:
             raise KisError(f"한국투자증권 서버({self.base})에 연결하지 못했습니다: {type(e).__name__}") from None
@@ -86,14 +95,18 @@ class Kis:
         return j["access_token"]
 
     def get(self, path, tr, params):
-        for n in range(5):
-            time.sleep(max(0, self.last + self.gap - time.time()))
-            self.last = time.time()
+        """여러 스레드가 함께 쓴다. 호출 간격은 하나로 맞추고, 초과 오류가 나면 간격을 늘린다."""
+        if not hasattr(self.local, "s"):
+            self.local.s = requests.Session()
+        for n in range(7):
+            with self.lock:
+                t = max(time.time(), self.next)
+                self.next = t + self.gap
+            time.sleep(max(0, t - time.time()))
             try:
-                r = self.s.get(self.base + "/uapi/domestic-stock/v1/quotations/" + path, params=params,
-                               timeout=20, headers={
-                                   "authorization": "Bearer " + self.token, "appkey": self.key,
-                                   "appsecret": self.sec, "tr_id": tr, "custtype": "P"})
+                r = self.local.s.get(self.base + "/uapi/" + path, params=params, timeout=20, headers={
+                    "authorization": "Bearer " + self.token, "appkey": self.key,
+                    "appsecret": self.sec, "tr_id": tr, "custtype": "P"})
                 j = r.json()
             except (requests.RequestException, ValueError) as e:
                 err = type(e).__name__
@@ -101,17 +114,20 @@ class Kis:
                 if j.get("rt_cd") == "0":
                     return j
                 err = f"{j.get('msg_cd')} {str(j.get('msg1', '')).strip()}"
-                if j.get("msg_cd") != "EGW00201" and r.status_code < 500:   # 201 = 초당 건수 초과
+                if j.get("msg_cd") == "EGW00201":        # 초당 건수 초과 (신규 키는 한도가 더 낮을 수 있다)
+                    with self.lock:
+                        self.gap = min(self.gap * 1.3, 1.1)
+                elif r.status_code < 500:
                     break
-            time.sleep(0.5 * (n + 1))
+            time.sleep(0.4 * (n + 1))
         raise KisError(err)
 
     def rows(self, code, day):
         """day(YYYYMMDD) 이하 최근 영업일들의 원자료. 모의투자는 날짜를 지정할 수 없다."""
         if self.mock:
-            return self.get("inquire-investor", "FHKST01010900",
+            return self.get("domestic-stock/v1/quotations/inquire-investor", "FHKST01010900",
                             {"FID_COND_MRKT_DIV_CODE": "J", "FID_INPUT_ISCD": code}).get("output") or []
-        return self.get("investor-trade-by-stock-daily", "FHPTJ04160001", {
+        return self.get("domestic-stock/v1/quotations/investor-trade-by-stock-daily", "FHPTJ04160001", {
             "FID_COND_MRKT_DIV_CODE": "J", "FID_INPUT_ISCD": code, "FID_INPUT_DATE_1": day,
             "FID_ORG_ADJ_PRC": "", "FID_ETC_CLS_CODE": ""}).get("output2") or []
 
@@ -206,54 +222,68 @@ def run(args=()):
             for d, v in sorted(to_eok(parse(kis.rows(c, lastday), lastday), div).items(), reverse=True)[:10]:
                 print(f"{d} {v[0]:>10,} {v[1]:>9,.1f} {v[2]:>9,.1f} {v[3]:>9,.1f}")
         return True
-    arc = {}
-    if "--full" not in args:
-        try:
-            arc = json.loads(ARCHIVE.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            pass
-    before = json.dumps(build(arc, names), sort_keys=True)
-    bad = []
-    for i, c in enumerate(names):
-        old, day = arc.get(c, {}), lastday
+    full = "--full" in args
+    try:
+        arc = {} if full else json.loads(ARCHIVE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        arc = {}
+    bad, raws, done, lock = [], {}, [0], threading.Lock()
+
+    def one(c):
+        if len(bad) >= 5 and len(bad) == done[0]:
+            return                                       # 처음부터 모두 실패하면 나머지는 부르지 않는다
+        old, day, first = dict(arc.get(c, {})), lastday, c not in arc
         try:
             for _ in range(8):
-                got = to_eok(parse(kis.rows(c, day), lastday), div)
+                raw = kis.rows(c, day)
+                raws.setdefault(c, raw)
+                got = to_eok(parse(raw, lastday), div)
                 fresh = [d for d in got if d not in old]
                 old.update(got)
                 # 보관분과 이어졌거나, 더 오래된 자료가 없으면 그만
-                if kis.mock or not fresh or len(old) >= KEEP and len(fresh) < len(got):
-                    break
-                if len(old) >= KEEP and not arc.get(c):
+                if kis.mock or not fresh or len(old) >= KEEP and (first or len(fresh) < len(got)):
                     break
                 day = f"{datetime.strptime(min(got), '%Y-%m-%d') - timedelta(days=1):%Y%m%d}"
         except KisError as e:
-            bad.append(names[c])
-            if len(bad) <= 3:
-                print(f"  [warn] {names[c]}: {e}")
-            if i < 8 and len(bad) >= 5:
-                raise KisError("처음부터 연달아 실패해 멈춥니다")
-        if old:
-            arc[c] = dict(sorted(old.items())[-KEEP * 4:])
+            with lock:
+                bad.append(names[c])
+                if len(bad) <= 3:
+                    print(f"  [warn] {names[c]}: {e}")
+        with lock:
+            if old:
+                arc[c] = dict(sorted(old.items())[-KEEP * 4:])
+            done[0] += 1
+            if done[0] % 50 == 0:
+                print(f"  bull_flow {done[0]}/{len(names)}")
+
+    with ThreadPoolExecutor(4) as ex:
+        list(ex.map(one, names))
+    if len(bad) >= 5 and len(bad) == done[0]:
+        raise KisError("처음부터 연달아 실패해 멈춥니다")
     ARCHIVE.parent.mkdir(exist_ok=True)
     tmp = ARCHIVE.with_suffix(".tmp")
     tmp.write_text(json.dumps(arc, separators=(",", ":")), encoding="utf-8")
     tmp.replace(ARCHIVE)
     out = build(arc, names)
-    if OUT.exists() and json.dumps(out, sort_keys=True) == before:
-        print(f"[ok]   bull_flow: 새 값 없음 ({out['days'][-1]})")      # 다시 잠그면 매번 다른 파일이 된다
+    out["price"], nop = bull_price.update(kis, names, raws, lastday, PRICE_ARCHIVE, PRICE_OUT, seal, full)
+    # 내용이 같으면 다시 잠그지 않는다 (잠글 때마다 다른 파일이 되어 커밋이 생긴다)
+    mark, h = ARCHIVE.with_name("bull_out.json"), bull_price.digest(out)
+    if OUT.exists() and mark.exists() and mark.read_text() == h:
+        print(f"[ok]   bull_flow: 새 값 없음 ({out['days'][-1]})")
         return True
     OUT.write_text(seal(out), encoding="utf-8")
+    mark.write_text(h)
     print(f"[ok]   bull_flow: {len(out['firms'])}/{len(names)}개 기업, {out['days'][0]}~{out['days'][-1]}"
-          f" (원자료 단위 {uname})" + (f", 이번에 실패 {len(bad)}개 {bad[:5]}" if bad else ""))
+          f" (원자료 단위 {uname})" + (f", 이번에 실패 {len(bad)}개 {bad[:5]}" if bad else "")
+          + f" / 주가 {len(out['price']['firms'])}개" + (f", 실패 {len(nop)}개 {nop[:8]}" if nop else ""))
     return True
 
 
 if __name__ == "__main__":
-    sys.path.insert(0, str(ROOT))
     from fetch import load_dotenv
     load_dotenv()
     try:
-        run(sys.argv[1:])
+        if not run(sys.argv[1:]):
+            sys.exit(1)
     except KisError as e:
         sys.exit(f"[fail] bull_flow: {e}")

@@ -1,0 +1,259 @@
+"""Bull Box 종목별 외국인·기관 수급 수집 (한국투자증권 Open API).
+
+fetch.py 가 맨 끝에 부른다. 따로 돌릴 때:
+    python tools/bull_flow.py            # 증분
+    python tools/bull_flow.py --full     # 보관분을 버리고 최근 KEEP 영업일을 다시 받는다
+    python tools/bull_flow.py 005930     # 그 종목만 받아 화면에 표로 보여 준다 (저장 안 함, 숫자 대조용)
+
+.env 에 두 줄이 필요하다. 없으면 조용히 건너뛴다. 키를 채팅이나 저장소에 적지 말 것.
+    KIS_APP_KEY=...
+    KIS_APP_SECRET=...
+    KIS_ENV=mock          # 모의투자 키일 때만. 과거는 약 30영업일까지만 나온다
+
+이 스크립트는 토큰 발급과 투자자별 시세 조회(GET)만 부른다. 주문·잔고 주소는 쓰지 않는다.
+
+결과: docs/data/bull_flow.enc  Bull Box 비밀번호로만 열린다. 공개키로 잠그므로 비밀번호가 필요 없다.
+보관: data/bull_flow.json      평문이라 커밋하지 않는다 (.gitignore). 지워지면 다시 받는다.
+종목: tools/bull_codes.json    {종목코드: Bull Box 기업명}
+"""
+import base64
+import gzip
+import json
+import os
+import statistics
+import sys
+import time
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import requests
+
+ROOT = Path(__file__).resolve().parent.parent
+CODES = ROOT / "tools" / "bull_codes.json"
+ARCHIVE = ROOT / "data" / "bull_flow.json"
+OUT = ROOT / "docs" / "data" / "bull_flow.enc"
+KST = timezone(timedelta(hours=9))
+KEEP = 60           # 화면에 싣는 영업일 수
+CLOSE_HM = 1540     # 이 시각 전에는 당일 값을 부르지 않는다
+# Bull Box 잠금 설정의 공개키(잠그기만 되고 열 수는 없다). 비밀번호 설정을 새로 만들면 같이 바꿀 것
+PUB = "BK8BMXocj1g+QHf+vyMKu8qMjByuf7oaeeDreCj0l712su5COazXuab54WmAPN2dVWdIg/HyrycT99FnB6btzEM="
+COLS = ("close", "frgn", "orgn", "prsn")     # 종가(원), 순매수(억원)
+
+
+class KisError(RuntimeError):
+    pass
+
+
+class Kis:
+    def __init__(self):
+        self.mock = os.environ.get("KIS_ENV", "").strip().lower() == "mock"
+        self.base = ("https://openapivts.koreainvestment.com:29443" if self.mock
+                     else "https://openapi.koreainvestment.com:9443")
+        self.key = os.environ["KIS_APP_KEY"].strip()
+        self.sec = os.environ["KIS_APP_SECRET"].strip()
+        self.gap = 1.05 if self.mock else 0.12
+        self.last = 0.0
+        self.s = requests.Session()
+        self.token = self._token()
+
+    def _token(self):
+        # 토큰은 하루 유효하고 발급할 때마다 알림톡이 간다 → 저장소 밖에 두고 재사용
+        f = Path.home() / (".macrobox_kis_token_" + ("mock" if self.mock else "real") + ".json")
+        try:
+            t = json.loads(f.read_text(encoding="utf-8"))
+            if t["key"] == self.key[-4:] and t["exp"] > time.time() + 1800:
+                return t["token"]
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+        try:
+            r = self.s.post(self.base + "/oauth2/tokenP", timeout=20, json={
+                "grant_type": "client_credentials", "appkey": self.key, "appsecret": self.sec})
+        except requests.RequestException as e:
+            raise KisError(f"한국투자증권 서버({self.base})에 연결하지 못했습니다: {type(e).__name__}") from None
+        try:
+            j = r.json()
+        except ValueError:
+            j = {}
+        if not j.get("access_token"):
+            raise KisError(f"토큰 발급 실패 (HTTP {r.status_code}, {j.get('error_code', '-')})"
+                           " — .env 의 KIS_APP_KEY / KIS_APP_SECRET / KIS_ENV 를 확인하세요")
+        f.write_text(json.dumps({"key": self.key[-4:], "token": j["access_token"],
+                                 "exp": time.time() + int(j.get("expires_in", 86400))}), encoding="utf-8")
+        try:
+            f.chmod(0o600)
+        except OSError:
+            pass
+        return j["access_token"]
+
+    def get(self, path, tr, params):
+        for n in range(5):
+            time.sleep(max(0, self.last + self.gap - time.time()))
+            self.last = time.time()
+            try:
+                r = self.s.get(self.base + "/uapi/domestic-stock/v1/quotations/" + path, params=params,
+                               timeout=20, headers={
+                                   "authorization": "Bearer " + self.token, "appkey": self.key,
+                                   "appsecret": self.sec, "tr_id": tr, "custtype": "P"})
+                j = r.json()
+            except (requests.RequestException, ValueError) as e:
+                err = type(e).__name__
+            else:
+                if j.get("rt_cd") == "0":
+                    return j
+                err = f"{j.get('msg_cd')} {str(j.get('msg1', '')).strip()}"
+                if j.get("msg_cd") != "EGW00201" and r.status_code < 500:   # 201 = 초당 건수 초과
+                    break
+            time.sleep(0.5 * (n + 1))
+        raise KisError(err)
+
+    def rows(self, code, day):
+        """day(YYYYMMDD) 이하 최근 영업일들의 원자료. 모의투자는 날짜를 지정할 수 없다."""
+        if self.mock:
+            return self.get("inquire-investor", "FHKST01010900",
+                            {"FID_COND_MRKT_DIV_CODE": "J", "FID_INPUT_ISCD": code}).get("output") or []
+        return self.get("investor-trade-by-stock-daily", "FHPTJ04160001", {
+            "FID_COND_MRKT_DIV_CODE": "J", "FID_INPUT_ISCD": code, "FID_INPUT_DATE_1": day,
+            "FID_ORG_ADJ_PRC": "", "FID_ETC_CLS_CODE": ""}).get("output2") or []
+
+
+def num(x):
+    try:
+        return float(str(x).replace(",", ""))
+    except ValueError:
+        return None
+
+
+def parse(raw, last):
+    """{날짜: {close, 주체별 (수량, 금액 원자료)}}. 아직 집계 전이라 모두 0 인 날은 뺀다."""
+    out = {}
+    for r in raw:
+        d = str(r.get("stck_bsop_date", ""))
+        v = [num(r.get(k)) for p in ("frgn", "orgn", "prsn") for k in (p + "_ntby_qty", p + "_ntby_tr_pbmn")]
+        c = num(r.get("stck_clpr"))
+        if len(d) != 8 or d > last or not c or None in v or not any(v):
+            continue
+        out[f"{d[:4]}-{d[4:6]}-{d[6:]}"] = [c] + v
+    return out
+
+
+def unit(samples):
+    """순매수 대금의 단위를 금액 ÷ (수량×종가) 로 직접 확인한다 → 억원으로 바꾸는 나눗수.
+
+    문서에 단위가 적혀 있지 않고, 이 프로젝트는 단위로 세 번 틀렸다. 맞는 단위가 없으면 멈춘다."""
+    q = [abs(a) / (abs(n) * c) for c, *v in samples for n, a in zip(v[::2], v[1::2]) if abs(n) * c > 1e9 and a]
+    if len(q) < 5:
+        raise KisError("단위를 확인할 표본이 부족합니다")
+    m = statistics.median(q)
+    for won, name in ((1, "원"), (1e3, "천원"), (1e6, "백만원"), (1e8, "억원")):
+        if 0.7 < m * won < 1.4:
+            return 1e8 / won, name
+    raise KisError(f"순매수 대금 단위를 알 수 없습니다 (금액÷수량×종가 중앙값 {m:.3g})")
+
+
+def to_eok(p, div):
+    return {d: [int(c), *(round(a / div, 2) for a in v[1::2])] for d, (c, *v) in p.items()}
+
+
+def seal(obj):
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    from cryptography.hazmat.primitives.hashes import SHA256
+    from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+    from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+    pub = ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), base64.b64decode(PUB))
+    e = ec.generate_private_key(ec.SECP256R1())
+    eph = e.public_key().public_bytes(Encoding.X962, PublicFormat.UncompressedPoint)
+    key = HKDF(SHA256(), 32, eph, b"bullflow").derive(e.exchange(ec.ECDH(), pub))
+    iv = os.urandom(12)
+    raw = gzip.compress(json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode())
+    b = lambda x: base64.b64encode(x).decode()
+    return json.dumps({"v": 1, "eph": b(eph), "div": b(iv), "ct": b(AESGCM(key).encrypt(iv, raw, None))})
+
+
+def build(arc, names):
+    """보관분 → 화면용. 날짜 축을 하나로 맞추고 없는 날은 null."""
+    days = sorted({d for c in names for d in arc.get(c, {})})[-KEEP:]
+    firms = {}
+    for c, n in names.items():
+        a = arc.get(c, {})
+        if any(d in a for d in days):
+            firms[n] = {"code": c, **{k: [a[d][i] if d in a else None for d in days] for i, k in enumerate(COLS)}}
+    return {"days": days, "firms": firms}
+
+
+def run(args=()):
+    if not (os.environ.get("KIS_APP_KEY", "").strip() and os.environ.get("KIS_APP_SECRET", "").strip()):
+        print("[skip] bull_flow: .env 에 KIS_APP_KEY / KIS_APP_SECRET 이 없습니다")
+        return False
+    names = json.loads(CODES.read_text(encoding="utf-8"))
+    kis = Kis()
+    now = datetime.now(KST)
+    last = now if now.hour * 100 + now.minute >= CLOSE_HM else now - timedelta(days=1)
+    # 휴장일을 넣으면 빈 응답이 올 수 있어 삼성전자로 최근 거래일을 먼저 찾는다
+    for _ in range(12):
+        probe = parse(kis.rows("005930", f"{last:%Y%m%d}"), f"{last:%Y%m%d}")
+        if probe:
+            break
+        last -= timedelta(days=1)
+    else:
+        raise KisError("최근 거래일을 찾지 못했습니다")
+    lastday = max(probe).replace("-", "")
+    div, uname = unit(probe.values())
+    only = [a for a in args if not a.startswith("--")]
+    if only:
+        for c in only:
+            print(f"{c} {names.get(c, '')} (원자료 단위 {uname}, 표는 억원)\n날짜          종가    외국인      기관      개인")
+            for d, v in sorted(to_eok(parse(kis.rows(c, lastday), lastday), div).items(), reverse=True)[:10]:
+                print(f"{d} {v[0]:>10,} {v[1]:>9,.1f} {v[2]:>9,.1f} {v[3]:>9,.1f}")
+        return True
+    arc = {}
+    if "--full" not in args:
+        try:
+            arc = json.loads(ARCHIVE.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            pass
+    before = json.dumps(build(arc, names), sort_keys=True)
+    bad = []
+    for i, c in enumerate(names):
+        old, day = arc.get(c, {}), lastday
+        try:
+            for _ in range(8):
+                got = to_eok(parse(kis.rows(c, day), lastday), div)
+                fresh = [d for d in got if d not in old]
+                old.update(got)
+                # 보관분과 이어졌거나, 더 오래된 자료가 없으면 그만
+                if kis.mock or not fresh or len(old) >= KEEP and len(fresh) < len(got):
+                    break
+                if len(old) >= KEEP and not arc.get(c):
+                    break
+                day = f"{datetime.strptime(min(got), '%Y-%m-%d') - timedelta(days=1):%Y%m%d}"
+        except KisError as e:
+            bad.append(names[c])
+            if len(bad) <= 3:
+                print(f"  [warn] {names[c]}: {e}")
+            if i < 8 and len(bad) >= 5:
+                raise KisError("처음부터 연달아 실패해 멈춥니다")
+        if old:
+            arc[c] = dict(sorted(old.items())[-KEEP * 4:])
+    ARCHIVE.parent.mkdir(exist_ok=True)
+    tmp = ARCHIVE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(arc, separators=(",", ":")), encoding="utf-8")
+    tmp.replace(ARCHIVE)
+    out = build(arc, names)
+    if OUT.exists() and json.dumps(out, sort_keys=True) == before:
+        print(f"[ok]   bull_flow: 새 값 없음 ({out['days'][-1]})")      # 다시 잠그면 매번 다른 파일이 된다
+        return True
+    OUT.write_text(seal(out), encoding="utf-8")
+    print(f"[ok]   bull_flow: {len(out['firms'])}/{len(names)}개 기업, {out['days'][0]}~{out['days'][-1]}"
+          f" (원자료 단위 {uname})" + (f", 이번에 실패 {len(bad)}개 {bad[:5]}" if bad else ""))
+    return True
+
+
+if __name__ == "__main__":
+    sys.path.insert(0, str(ROOT))
+    from fetch import load_dotenv
+    load_dotenv()
+    try:
+        run(sys.argv[1:])
+    except KisError as e:
+        sys.exit(f"[fail] bull_flow: {e}")

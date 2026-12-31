@@ -94,6 +94,16 @@ BEA 는 5xx 면 재시도 후 지표 전체를 실패로 돌려 아카이브를 
 표본이 짧아(126개월) 민감 품목이 3배로 부풀었다. 5% 로 조이니 원문과 맞았다.
 다중검정(시차 4개 동시 검정)을 고려할 것.
 
+## Bull Box 종목별 수급
+
+`tools/bull_flow.py` 가 한국투자증권 API 로 `tools/bull_codes.json` 의 국내 상장사만 받아
+`docs/data/bull_flow.enc` 로 저장한다. `fetch.py` 전체 실행의 맨 끝에 돌고, `.env` 에
+`KIS_APP_KEY`/`KIS_APP_SECRET` 이 없으면 건너뛴다(모의투자 키면 `KIS_ENV=mock` 추가).
+- 숫자 대조: `python tools/bull_flow.py 005930` (저장 없이 최근 10일 표만 출력)
+- 단위는 금액÷(수량×종가)로 매번 확인하고, 안 맞으면 저장하지 않는다
+- 평문 보관분 `data/bull_flow.json` 은 커밋 금지. 주문·잔고 API 는 부르지 않는다
+- Bull Box 비밀번호 설정을 새로 만들면 `PUB`(공개키)도 바꿔야 화면에서 열린다
+
 ## 화면 구조
 
 `docs/index.html` 하나에 전부 들어 있다. 뷰는 두 종류다.

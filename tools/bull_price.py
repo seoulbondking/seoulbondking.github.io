@@ -1,17 +1,21 @@
 """Bull Box 기업별 일봉. bull_flow.py 가 불러 쓴다 (따로 실행하지 않는다).
 
 국내: 평소에는 수급 응답에 같이 오는 시가·고가·저가·종가·거래량을 그대로 써서 추가 호출이 없다.
-      처음, 달이 바뀐 첫 실행, 액면분할처럼 값이 튄 때만 기간별시세(수정주가)로 1년치를 다시 받는다.
-해외: 기업당 1회(최근 100일). 겹치는 날 종가가 달라졌으면 1년치를 다시 받는다.
+      처음이거나 액면분할처럼 값이 튀면 기간별시세(수정주가)로 1년치를 다시 받는다.
+      작은 수정(무상증자 등)도 놓치지 않게 날마다 20곳 중 1곳씩 돌아가며 1년치를 새로 받는다.
+      마지막 거래일 종가는 정규장 종가와 1% 안쪽으로 다를 수 있다. 다음 거래일에 받으면 정규장 종가로
+      바뀐다 (2026-12-30 거래소 자료와 12곳 대조: 12-28·29 는 모두 일치, 12-30 은 10곳이 다름).
+해외: 기업당 1회(최근 100일). 아직 장이 안 끝난 날은 뺀다. 겹치는 날 종가가 달라졌으면 1년치를 다시 받는다.
 
 저장이 둘로 나뉜다. 매번 1년치를 새로 잠가 올리면 저장소가 금방 커지기 때문이다.
-    docs/data/bull_price.enc   지난달 말까지 1년치. 한 달에 한 번(또는 값이 고쳐질 때) 바뀐다
+    docs/data/bull_price.enc   지난달 말까지 1년치. 달이 바뀌거나 값이 고쳐질 때만 바뀐다
     bull_flow.enc 의 price     이번 달 것만
 보관: data/bull_price.json (평문, 커밋 금지)
 """
 import hashlib
 import json
 import threading
+import zlib
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 
@@ -34,6 +38,13 @@ OVERSEAS = {
 US = ("NAS", "NYS", "AMS")
 MARKET = {"TSE": "JP", "SHS": "CN", "SZS": "CN"}
 YEAR = 366
+
+
+def closed(market, now):
+    """장이 끝난 마지막 날짜. now 는 한국 시각이고, 미국 마감은 겨울 06시, 중국은 16시, 일본은 15시 30분이다."""
+    d = now - timedelta(days=1 if now.hour >= 7 else 2) if market == "US" else \
+        now if now.hour >= 17 else now - timedelta(days=1)
+    return ymd(d)
 
 
 def num(x):
@@ -105,10 +116,12 @@ def kr(kis, code, old, raw, last, start, full):
     return {**(back(call, ymd(day(min(got)) - timedelta(days=1)), start) if got and min(got) > start else {}), **got} or old
 
 
-def overseas(kis, ex, sym, old, start, full):
+def overseas(kis, ex, sym, old, start, full, now):
+    last = closed(MARKET.get(ex, "US"), now)
+    old = {d: v for d, v in old.items() if d.replace("-", "") <= last}
     def fetch(x):
         return lambda end: bars(kis.get("overseas-price/v1/quotations/dailyprice", "HHDFS76240000", {
-            "AUTH": "", "EXCD": x, "SYMB": sym, "GUBN": "0", "BYMD": end, "MODP": "1"}).get("output2") or [], OS_KEYS)
+            "AUTH": "", "EXCD": x, "SYMB": sym, "GUBN": "0", "BYMD": end, "MODP": "1"}).get("output2") or [], OS_KEYS, last)
     for x in [ex] + [u for u in US if ex in US and u != ex]:
         got = fetch(x)("")
         if not got:
@@ -135,14 +148,16 @@ def digest(o):
     return hashlib.sha256(json.dumps(o, sort_keys=True).encode()).hexdigest()
 
 
-def update(kis, names, raws, last, archive, out, seal, full=False):
+def update(kis, names, raws, last, archive, out, seal, now, full=False):
     """(이번 달 꾸러미, 실패한 기업 목록). 지난달까지는 바뀌었을 때만 out 에 새로 잠가 쓴다."""
     try:
         arc = json.loads(archive.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         arc = {}
     cut = f"{last[:4]}-{last[4:6]}-01"
-    full = full or arc.get("cut") != cut
+    turn = datetime.strptime(last, "%Y%m%d").toordinal() % 20
+    if arc.get("turn") == last:
+        turn = -1                        # 오늘 몫은 이미 받았다
     start = f"{day(cut) - timedelta(days=YEAR):%Y-%m-%d}"
     p, bad, lock = arc.get("p", {}), [], threading.Lock()
     jobs = [(n, "KR", c) for c, n in names.items()] + [(n, *v) for n, v in OVERSEAS.items()]
@@ -150,9 +165,10 @@ def update(kis, names, raws, last, archive, out, seal, full=False):
     def one(j):
         n, ex, sym = j
         old = p.get(n, {})
+        again = full or zlib.crc32(n.encode()) % 20 == turn
         try:
-            new = (kr(kis, sym, old, raws.get(sym, []), last, start, full) if ex == "KR"
-                   else overseas(kis, ex, sym, old, start, full))
+            new = (kr(kis, sym, old, raws.get(sym, []), last, start, again) if ex == "KR"
+                   else overseas(kis, ex, sym, old, start, again, now))
             err = "" if new else "시세 없음"
         except Exception as e:
             new, err = old, f"{type(e).__name__} {e}"
@@ -164,8 +180,8 @@ def update(kis, names, raws, last, archive, out, seal, full=False):
                 if len(bad) <= 5:
                     print(f"  [warn] 주가 {n}: {err}")
 
-    if full:
-        print("  주가 1년치를 새로 받습니다 (한 달에 한 번)")
+    if full or not p:
+        print("  주가 1년치를 받습니다 (처음 한 번)")
     with ThreadPoolExecutor(4) as ex:
         list(ex.map(one, jobs))
     market = {n: MARKET.get(ex, "KR" if ex == "KR" else "US") for n, ex, _ in jobs}
@@ -175,6 +191,6 @@ def update(kis, names, raws, last, archive, out, seal, full=False):
     if base["firms"] and (h != arc.get("base") or not out.exists()):
         out.write_text(seal(base), encoding="utf-8")
     tmp = archive.with_suffix(".tmp")
-    tmp.write_text(json.dumps({"cut": cut, "base": h, "p": p}, separators=(",", ":")), encoding="utf-8")
+    tmp.write_text(json.dumps({"cut": cut, "turn": last, "base": h, "p": p}, separators=(",", ":")), encoding="utf-8")
     tmp.replace(archive)
-    return pack(p, market, cut, "9999"), bad
+    return pack(p, market, cut, "9999"), bad, p

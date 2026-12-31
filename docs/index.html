@@ -17288,6 +17288,24 @@ const cpiWeight = (label, d) => {
   return w ? (d <= '2023-12-31' ? w[0] : w[1]) : null;
 };
 
+// 그 해 12개월 평균 (한 달이라도 없으면 null).
+//   2020 가중치는 2020=100 지수에 곱하는 값이다. 2026-12 부터 지수가 2025=100 으로 오므로
+//   T̄/P̄(2020년 평균의 비)를 곱해 되돌린다. 2020=100 자료에서는 이 비가 1이다.
+function cpiYearAvg(m, y) {
+  let s = 0, n = 0;
+  m.forEach((v, d) => { if (v != null && d.startsWith(y + '-')) { s += v; n++; } });
+  return n === 12 ? s / 12 : null;
+}
+function cpiRel20(T, m) {
+  const t = cpiYearAvg(T, 2020), p = cpiYearAvg(m, 2020);
+  return t && p ? t / p : 1;
+}
+
+// 2025년 기준으로 개편된 지수에 옛 가중치를 쓰고 있다는 안내 (새 가중치를 넣으면 지울 것)
+const cpiWNote = () => (cpiData && cpiData.kr_cpi && cpiData.kr_cpi.base === '2025=100')
+  ? '<div style="font-size:12px;color:#b7791f;margin-bottom:8px">※ 지수는 2025년 기준, 가중치는 2020·2022년 것입니다. '
+    + '2025년 가중치를 아직 넣지 않아 최근 기여도는 근사치이고, 개편으로 이름이 바뀌거나 빠진 품목은 빈칸입니다.</div>' : '';
+
 // 2-부문 분해: 총지수 ≈ w×A + (1−w)×B 의 w를 최소제곱으로 추정 (가중치 개편 구간별)
 function lsW(T, A, B, dates) {
   let n = 0, d = 0;
@@ -17363,6 +17381,7 @@ function renderCpiItems() {
   let html = '<div style="font-size:12.5px;color:#555;margin-bottom:8px">'
     + 'Headline CPI 구성 458개 품목 · 가중치 합=1000 · ✓ = 생활물가지수 포함(144개) · △ = 전월세(전·월세포함 생활물가에만)'
     + (hasVals ? '' : ' · <b>품목별 MoM/YoY를 보려면 fetch.py 로 kr_cpi_items 수집</b>') + '</div>';
+  html += cpiWNote();
   html += '<div class="grpbar" style="position:static;padding:0">'
     + '<button id="ciExpand">전체 펼치기</button><button id="ciCollapse">전체 접기</button></div>';
   html += '<div class="tscroll"><table class="data vlines"><thead><tr><th>품목</th>'
@@ -17586,11 +17605,12 @@ function renderCpiContrib() {
       .map(([k, t]) => `<button data-ci="${k}" class="${cpiCtbChartIdx === k ? 'active' : ''}">${t}</button>`).join('')
     + `</div><span style="font-size:12px;color:#8592a3">누적막대=카테고리 기여도 · 선=실제 변화율 · <b>표에서 행 클릭=해당 항목만 차트 표시</b> (± 는 접기)</span>`
     + `<span id="ctbFocusChips" style="display:flex;gap:5px;flex-wrap:wrap"></span></div>`
+    + cpiWNote()
     + `<div class="cchart" style="height:330px;margin-bottom:18px"><canvas id="cpiCtbChart"></canvas></div>`
     + anaBar('caBtn', 'caSel', cols, anaCur, '선택한 달의 기여도를 상품/서비스·공급/근원으로 갈라 읽어 줍니다')
     + '<!--CPIANA-->';
 
-  // ≤2021-12: 2020가중치·원지수(2020평균=100 그대로)
+  // ≤2021-12: 2020가중치·"2020년 연평균=100" 리레이팅 (cpiRel20)
   // 2022-01~: 2022가중치 + "2022년 연평균=100" 리레이팅 (KR_Macro 방식 — 검증 결과 오차 최소)
   const LINK = '2021-12-31';
   const MON22 = ['2022-01-31','2022-02-28','2022-03-31','2022-04-30','2022-05-31','2022-06-30',
@@ -17624,6 +17644,7 @@ function renderCpiContrib() {
           }
         }
       }
+      const f20 = m ? cpiRel20(T, m) : 1;
       contribsF.set(nd.n, ALLD.map(d => {
         if (!m) return null;
         const p = prevOf(d, lag); if (!p) return null;
@@ -17631,7 +17652,7 @@ function renderCpiContrib() {
         if (a == null || b == null || !t) return null;
         if (d <= LINK) {
           const w = nd.w20;
-          return w != null && W20 ? (a - b) / t * (w / W20) * 100 : null;
+          return w != null && W20 ? (a - b) * f20 / t * (w / W20) * 100 : null;
         }
         const w = nd.w22;
         return w != null && W22 && f ? (a - b) * f / t * (w / W22) * 100 : null;
@@ -17808,13 +17829,15 @@ function renderCpiCombo() {
   const totalSer = cpiRowSeries('kr_cpi', '총지수');
   const totalMap = totalSer ? new Map(totalSer.data.map(p => [p.d, p.v])) : new Map();
   // 기여도 = 가중치/10 × (P_t − P_{t−lag}) / 총지수_{t−lag}   (라스파이레스 분해)
+  const relMemo = new Map();
+  const rel20 = m => { if (!relMemo.has(m)) relMemo.set(m, cpiRel20(totalMap, m)); return relMemo.get(m); };
   const contribFn = lag => (m, d, label) => {
     const w = cpiWeight(label, d);
     if (w == null) return null;
     const p = prevD(d, lag);
     if (!p) return null;
     const a = m.get(d), b = m.get(p), t = totalMap.get(p);
-    return a != null && b != null && t ? (a - b) / t * w / 10 : null;
+    return a != null && b != null && t ? (a - b) * rel20(m) / t * w / 10 : null;
   };
   const allMetrics = [
     { id: 'mom', tab: 'main', title: '전월비 MoM (%)', dec: 2,

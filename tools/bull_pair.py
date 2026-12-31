@@ -256,6 +256,10 @@ def main(args):
         return False
     o, cut = study({c: e for c, e in h.items() if c in names})
     show(o, cut)
+    from tools import bull_turn          # 같은 자료로 저점·추세 때 누가 샀는지도 계산해 한 파일에 넣는다
+    o["turn"], cut = bull_turn.study({c: e for c, e in h.items() if c in names})
+    print("\n===== 저점과 추세 (bull_turn.py) =====")
+    bull_turn.show(o["turn"], cut)
     if "--dry" not in args:
         OUT.write_text(bull_flow.seal(o), encoding="utf-8")
         print(f"[ok]   bull_pair: {OUT.name} 저장")

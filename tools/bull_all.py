@@ -23,11 +23,17 @@ from pathlib import Path
 
 import requests
 
+try:
+    from tools.bull_sector import EXTRA, sector
+except ImportError:
+    from bull_sector import EXTRA, sector
+
 ROOT = Path(__file__).resolve().parent.parent
 SEED = ROOT / "tools" / "bull_seed.json.xz"
 ARCHIVE = ROOT / "data" / "bull_all.json.gz"
 OUT = ROOT / "docs" / "data" / "bull_cup.enc"
 URL = "https://raw.githubusercontent.com/FinanceData/fdr_krx_data_cache/HEAD/data/listing/krx/{}.csv"
+DESC = URL.replace("/krx/", "/desc/")
 KEEP = 500                               # 컵 65주(325일) + 앞선 상승 120일 + 핸들 30일
 MARKETS = {"KOSPI": "코스피", "KOSDAQ": "코스닥", "KOSDAQ GLOBAL": "코스닥"}
 KST = timezone(timedelta(hours=9))
@@ -143,6 +149,28 @@ def refresh(now):
     return arc
 
 
+def describe(arc):
+    """{코드: (업종, 주요제품)}. 상장법인 목록은 가끔만 바뀌므로 못 받으면 지난번 것을 쓴다."""
+    keep = ARCHIVE.with_name("bull_desc.json")
+    for day in arc["days"][:-6:-1]:
+        try:
+            r = requests.get(DESC.format(day), timeout=30)
+            if r.status_code != 200:
+                continue
+            out = {x["Code"]: (x["Industry"] or "", x["Products"] or "")
+                   for x in csv.DictReader(io.StringIO(r.content.decode("utf-8-sig")))}
+        except (requests.RequestException, ValueError, KeyError):
+            break
+        if len(out) > 2000:
+            keep.write_text(json.dumps(out, ensure_ascii=False), encoding="utf-8")
+            return out
+    try:
+        return json.loads(keep.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        print("  [warn] bull_all: 업종 자료를 받지 못해 섹터가 '기타'로 나옵니다")
+        return {}
+
+
 def final(rows, today):
     """마감된 값인지: 같은 날 한국투자증권 거래량과 견준다. 견줄 것이 없으면 쓰지 않는다."""
     try:
@@ -165,7 +193,7 @@ def scan(arc):
     return json.loads(r.stdout)
 
 
-def build(arc, found, names):
+def build(arc, found, names, desc=None):
     """화면용 꾸러미. 차트에 필요한 구간(왼쪽 고점 85일 전부터)만 넣는다."""
     out, days = [], arc["days"]
     for x in found:
@@ -179,11 +207,12 @@ def build(arc, found, names):
         out.append({"n": names.get(x["code"], e["n"]), "code": x["code"], "m": e["m"], "cap": round(e["cap"] / 1e8),
                     "amt": round(sum(b[3] * b[4] for b in last) / len(last) / 1e8, 1),
                     "flag": next((w for w in ("관리종목", "투자주의환기종목") if w in e["t"]), ""),
+                    "sec": sector(*(desc or {}).get(x["code"], ("", ""))), "what": (desc or {}).get(x["code"], ("", ""))[1][:60],
                     "from": days.index(ds[0]), "p": p, "bars": bars})
     lo = min((x["from"] for x in out), default=len(days) - 1)
     for x in out:
         x["from"] -= lo
-    return {"last": days[-1], "n": len(arc["s"]), "days": days[lo:], "rows": out}
+    return {"last": days[-1], "secs": EXTRA, "n": len(arc["s"]), "days": days[lo:], "rows": out}
 
 
 def run():
@@ -191,7 +220,7 @@ def run():
     now = datetime.now(KST)
     arc = refresh(now)
     names = json.loads(bull_flow.CODES.read_text(encoding="utf-8"))
-    out = build(arc, scan(arc), names)
+    out = build(arc, scan(arc), names, describe(arc))
     mark, h = ARCHIVE.with_name("bull_cup_out.json"), bull_price.digest(out)
     if not (OUT.exists() and mark.exists() and mark.read_text() == h):
         OUT.write_text(bull_flow.seal(out), encoding="utf-8")

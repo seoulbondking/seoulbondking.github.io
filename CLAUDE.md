@@ -106,6 +106,7 @@ BEA 는 5xx 면 재시도 후 지표 전체를 실패로 돌려 아카이브를 
 - 컵앤핸들(#cup): 판정 코드는 화면의 `cupFind` 하나뿐이다. 해외는 브라우저가, 국내 전 종목(코스피·코스닥 보통주 약 2,600개)은
   `tools/bull_all.py` 가 node 로 같은 코드를 돌려 찾은 것만 `docs/data/bull_cup.enc` 로 올린다. 시세는 KIS 가 아니라
   GitHub 공개 자료(FinanceData)라 하루치가 몇 초다. 기준을 고치면 `node tools/bull_cup.js`(점검)·`--history`(과거 성과)
+  섹터는 Bull Box 기업 목록이 먼저고, 나머지는 `tools/bull_sector.py` 가 업종·주요제품 낱말로 정한다
 - 평문 보관분 `data/bull_*` 는 커밋 금지. 주문·잔고 API 는 부르지 않는다
 - Bull Box 비밀번호 설정을 새로 만들면 `PUB`(공개키)도 바꿔야 화면에서 열린다
 

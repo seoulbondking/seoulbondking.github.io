@@ -1,6 +1,6 @@
 """Bull Box 종목별 외국인·기관 수급 수집 (한국투자증권 Open API).
 
-fetch.py 가 맨 끝에 부른다. 따로 돌릴 때:
+fetch.py 가 맨 끝에 부른다. 수급만 받아 올리려면 tools\\bull_update.bat. 따로 돌릴 때:
     python tools/bull_flow.py            # 증분
     python tools/bull_flow.py --full     # 보관분을 버리고 최근 KEEP 영업일을 다시 받는다
     python tools/bull_flow.py 005930     # 그 종목만 받아 화면에 표로 보여 준다 (저장 안 함, 숫자 대조용)
@@ -215,6 +215,8 @@ def run(args=()):
     before = json.dumps(build(arc, names), sort_keys=True)
     bad = []
     for i, c in enumerate(names):
+        if i and i % 50 == 0:
+            print(f"  bull_flow {i}/{len(names)}")
         old, day = arc.get(c, {}), lastday
         try:
             for _ in range(8):
@@ -254,6 +256,7 @@ if __name__ == "__main__":
     from fetch import load_dotenv
     load_dotenv()
     try:
-        run(sys.argv[1:])
+        if not run(sys.argv[1:]):
+            sys.exit(1)
     except KisError as e:
         sys.exit(f"[fail] bull_flow: {e}")

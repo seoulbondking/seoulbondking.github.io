@@ -531,19 +531,46 @@ function pairView(){
      for(const x of M){const r=el('tr'),k=el('th'),a=el('a','',x.n);a.href='#co='+encodeURIComponent(x.n);k.append(a);r.append(k,cell('td',x.a),cell('td',x.b),x.r==null?el('td','','-'):el('td','num '+(x.r>0?'u':x.r<0?'d':''),pc(x.r*100)));b.append(r)}q.append(t);return q};
     c.append(tb(L.slice(0,12)));if(L.length>12){const d=el('details');d.append(el('summary','','나머지 '+(L.length-12)+'곳 보기'),tb(L.slice(12)));c.classList.add('fl');c.append(d)}}
    w.append(c)});
-  v.replaceChildren(h,w,pairStudy(T))})}
+  v.replaceChildren(h,w,pairStudy(T),...(T&&T.turn?[turnCard(T.turn)]:[]))})}
 /* 칸 = [같은 날 평균과의 차이 %, t, 그날 중앙값을 이긴 비율 %, 건수, 앞 절반, 뒤 절반] */
 const sure=c=>Math.abs(c[1])>=3&&c[4]*c[0]>0&&c[5]*c[0]>0;
+function afterTable(head,rows){
+ const t=el('table','ftab st'),r=el('tr'),b=el('tbody'),q=el('div','scroll'),H=[5,20,60],hit=[];r.append(...[head,...H.map(x=>x+'일 뒤')].map(x=>el('th','',x)));t.append(el('thead'),b);t.tHead.append(r);
+ for(const [x,note,m] of rows){const r=el('tr'),h=el('th','',x);if(note)h.append(el('small','sm',note));r.append(h);for(const k of H){const z=m[k];if(!z){r.append(el('td','','-'));continue}
+  const s=sure(z),d=el('td',s?'num '+(z[0]>0?'u':'d'):'no');if(s)hit.push(x+' '+k+'일 뒤 '+pc(z[0])+'p');d.append(pc(z[0])+'p',el('small','sm',z[2].toFixed(0)+'% 이김'),el('small','sm',z[3].toLocaleString()+'건'));r.append(d)}b.append(r)}
+ q.append(t);return[q,hit]}
+/* '외국인이 바닥, 기관이 추세'. tools/bull_turn.py 의 결과(T.turn) */
+function turnCard(T){
+ const c=card('외국인이 바닥을, 기관이 추세를 만드나','mt fl'),L=T.low,[F,O,,P]=L.curve,at=a=>L.bucket.findIndex(b=>b[0]===a),av=(C,a,b)=>{const v=C.slice(at(a),at(b)+1).map(x=>x[0]);return v.reduce((s,x)=>s+x,0)/v.length};
+ c.append(el('h4','sech','지나고 나서 고른 저점 앞뒤로 누가 샀나'),
+  el('p','lead','평소와 견준 순매수는 저점부터 5일 동안 외국인 '+pc(F[at(0)][0])+'p, 기관 '+pc(O[at(0)][0])+'p였고, 그 뒤 6~40일째는 외국인 '+pc(av(F,5,35))+'p, 기관 '+pc(av(O,5,35))+'p였습니다.'),
+  turnPlot(L),
+  el('p','stat','순매수가 거래대금에서 차지하는 비율이 그 투자자의 평소보다 얼마나 컸는지입니다(5일씩 묶음). 저점은 앞 60일 고점보다 20% 이상 내린 뒤 앞뒤 60일에서 가장 낮았고 60일 안에 20% 이상 오른 날로, '+L.n.toLocaleString()+'번입니다. 저점 직전 5일은 개인이 '+pc(P[at(-5)][0])+'p로 가장 많이 샀습니다. 저점인 줄은 지나야 알 수 있어 이 그림대로 매매할 수는 없습니다.'));
+ const pick=(n,k)=>{const r=T.now.find(x=>x[0]===n&&x[1].startsWith(k));return r&&[r[0],r[1]+' 비교',r[2]]},[q,hit]=afterTable('그때 따라 샀다면',[pick('내린 종목을 외국인이 삼','20%'),pick('오르는 종목을 기관이 삼','상승'),pick('외국인이 먼저, 기관이 뒤따름','직전'),pick('기관이 먼저, 외국인이 뒤따름','직전')].filter(Boolean));
+ const row=k=>T.test.rows.find(x=>x[0]===k),a=row('전체'),b=row('외국인이 삼');
+ c.append(el('h4','sech','그때 알 수 있던 정보만으로는'),el('p','lead',hit.length?'뚜렷한 차이는 '+hit.join(', ')+'뿐입니다. 여러 경우를 함께 계산한 가운데 나온 값이라 우연일 가능성은 남아 있습니다.':'네 경우 모두 우연과 구분되는 차이가 없었습니다.'),q,
+  el('p','stat','최근 20일 순매수가 거래대금의 1% 이상일 때를 샀다고 봤습니다. 순서는 앞 20일에 한쪽만 사고 뒤 20일에 다른 쪽이 산 경우입니다. 색과 숫자를 읽는 법, 자료 기간과 한계는 위 표와 같습니다.'),
+  el('p','stat','20% 넘게 내려 60일 최저가를 찍고 5일을 버틴 때가 진짜 저점으로 끝난 비율은 '+a[3]+'%('+a[2].toLocaleString()+'건)였고, 그 5일 동안 외국인이 샀을 때는 '+b[3]+'%('+b[2].toLocaleString()+'건)였습니다.'));
+ return c}
+function turnPlot(L){
+ const N=L.bucket.length,C=[['fr','외국인',L.curve[0].map(x=>x[0])],['og','기관',L.curve[1].map(x=>x[0])]],box=el('div','plot'),lg=el('div','lg'),svg=sv('svg',{role:'img',tabindex:0,'aria-label':'저점 앞뒤 외국인과 기관의 순매수 비율, 평소와의 차이'}),tip=el('div','tip');tip.hidden=true;
+ for(const [k,x] of C){const s=el('span');s.append(el('i','key '+k),x);lg.append(s)}box.append(lg,svg,tip);
+ const all=C.flatMap(x=>x[2]),lo=Math.floor(Math.min(0,...all)/2)*2,hi=Math.ceil(Math.max(0,...all)/2)*2,H=210,l=44,r=10,T=16,B=24,Y=v=>T+(hi-v)/(hi-lo)*(H-T-B),z=L.bucket.findIndex(b=>b[0]===0);
+ let W=0,X,cur;const draw=()=>{const w=svg.clientWidth;if(!w||w===W)return;W=w;svg.setAttribute('viewBox',`0 0 ${W} ${H}`);const g=(W-l-r)/N;X=i=>l+(i+.5)*g;svg.replaceChildren();
+  for(let v=lo;v<=hi;v+=2)svg.append(sv('line',{class:v?'g':'z',x1:l,x2:W-r,y1:Y(v),y2:Y(v)}),sv('text',{x:l-6,y:Y(v)+4,'text-anchor':'end'},v?pc(v).replace('.0',''):'0'));
+  const x0=l+z*g;svg.append(sv('line',{class:'z','stroke-dasharray':'4 3',x1:x0,x2:x0,y1:T,y2:H-B}),sv('text',{x:x0,y:H-6,'text-anchor':'middle'},'저점'),sv('text',{x:l,y:H-6},-L.bucket[0][0]+'일 전'),sv('text',{x:W-r,y:H-6,'text-anchor':'end'},L.bucket[N-1][1]+1+'일 뒤'));
+  for(const [k,,a] of C)svg.append(sv('path',{class:k,d:a.map((v,i)=>(i?'L':'M')+X(i).toFixed(1)+' '+Y(v).toFixed(1)).join('')}));cur=sv('g',{});svg.append(cur)};
+ let at=z;const show=i=>{at=Math.max(0,Math.min(N-1,i));const x=X(at),[a,b]=L.bucket[at];cur.replaceChildren(sv('line',{class:'z',x1:x,x2:x,y1:T,y2:H-B}),...C.map(([k,,v])=>sv('circle',{class:k,cx:x,cy:Y(v[at]),r:4})));
+  tip.replaceChildren(el('b','',a<0?-a+'~'+-b+'일 전':a+1+'~'+(b+1)+'일째'),...C.map(([k,n,v])=>{const d=el('div');d.append(el('i','key '+k),n+' '+pc(v[at])+'p');return d}));tip.hidden=false;tip.style.left=Math.max(0,Math.min(W-tip.offsetWidth,x>W/2?x-tip.offsetWidth-12:x+12))+'px'},hide=()=>{tip.hidden=true;cur&&cur.replaceChildren()};
+ for(const e of ['pointermove','pointerdown'])svg.addEventListener(e,e=>show(Math.floor((e.clientX-svg.getBoundingClientRect().left-l)/(W-l-r)*N)));svg.addEventListener('pointerleave',hide);svg.addEventListener('blur',hide);
+ svg.addEventListener('keydown',e=>{const s={ArrowLeft:-1,ArrowRight:1}[e.key];if(s){e.preventDefault();show(tip.hidden?z:at+s)}});
+ new ResizeObserver(()=>{W=0;if(!cur)return draw();hide();draw()}).observe(box);requestAnimationFrame(draw);return box}
 function pairStudy(T){
  const c=card('이런 때 샀다면 주가는 어땠나','mt fl');
  if(!T){c.append(el('p','stat','과거 자료로 계산한 결과가 아직 없거나 불러오지 못했습니다.'));return c}
- const R=T.R[pkind+'|'+pspan],H=[5,20,60],nm=pspan===1?'하루':pspan+'일',hit=[],t=el('table','ftab st'),r=el('tr'),b=el('tbody'),q=el('div','scroll');
- r.append(...['상태 ('+nm+' 합계)',...H.map(x=>x+'일 뒤')].map(x=>el('th','',x)));t.append(el('thead'),b);t.tHead.append(r);
- R.forEach((m,i)=>{const r=el('tr');r.append(el('th','',PAIR[i][0]));for(const k of H){const z=m[k];if(!z){r.append(el('td','','-'));continue}
-   const s=sure(z),d=el('td',s?'num '+(z[0]>0?'u':'d'):'no');if(s)hit.push(PAIR[i][0]+' '+k+'일 뒤 '+pc(z[0])+'p');d.append(pc(z[0])+'p',el('small','sm',z[2].toFixed(0)+'% 이김'),el('small','sm',z[3].toLocaleString()+'건'));r.append(d)}b.append(r)});
- q.append(t);
+ const nm=pspan===1?'하루':pspan+'일',[q,hit]=afterTable('상태 ('+nm+' 합계)',T.R[pkind+'|'+pspan].map((m,i)=>[PAIR[i][0],'',m]));
  const yr=d=>d.replaceAll('-','.'),u=el('ul','side');
- c.append(el('p','lead',hit.length?'우연으로 보기 어려운 차이는 '+hit.join(', ')+'입니다.':'이 조건에서는 네 경우 모두 우연과 구분되는 차이가 없었습니다.'),
+ c.append(el('p','lead',hit.length?'우연으로 보기 어려운 차이는 '+hit.join(', ')+'입니다.'+(hit.every(x=>Math.abs(parseFloat(x.split('뒤 ').pop().replace('−','-')))<.5)?' 다만 0.5%p보다 작아 수수료와 세금을 빼면 남는 것이 거의 없습니다.':''):'이 조건에서는 네 경우 모두 우연과 구분되는 차이가 없었습니다.'),
   el('p','stat','숫자는 같은 날 Bull Box 기업 평균보다 얼마나 더 올랐는지(%p)입니다. 색이 있는 칸만 차이가 뚜렷하고, 회색 칸은 우연일 수 있습니다.'),q);
  for(const [a,x] of [['자료',yr(T.from)+'~'+yr(T.to)+' '+T.days.toLocaleString()+'거래일, 국내 '+T.n+'곳. 마감 뒤 수급을 보고 다음 거래일 시가에 산 것으로 계산했고 수수료와 세금은 뺐습니다.'],
   ['뚜렷하다는 기준','날짜별 차이의 t 값이 3 이상이고, 기간을 반으로 나눠도('+yr(T.mid)+' 전후) 방향이 같은 경우입니다. ‘이김’은 그날 기업들의 중간값보다 더 오른 비율입니다.'],

@@ -8,6 +8,8 @@
 2. 상승 추세(종가 > 60일 평균, 20일 평균 > 60일 평균, 60일 수익률 20% 이상) 동안 누가 샀는지.
 3. 그때 알 수 있던 정보만 쓴 결과: 20% 이상 내린 종목·상승 추세 종목을 누가 사고 있었는지로 나누고, 다음 거래일 시가에
    사서 5·20·60거래일 뒤까지 같은 날 같은 처지의 종목 평균과 견준다. 외국인이 먼저, 기관이 나중에 산 순서도 본다.
+4. 비교: 저점이 아닌 아무 날에서 '누가 먼저'를 세어 견주고, 반등이 실제 저점이었던 때와 다시 무너진 때를 누가 샀는지로 가를 수
+   있는지 본다. 산 순서에 따른 성과는 직전 60일 수익률이 비슷한 종목끼리(그날 3등분)도 견준다.
 값은 순매수 ÷ 거래대금(%)이고 '평소'는 그 투자자의 전체 기간 평균이다. t 값은 겹치는 기간을 보정한다(bull_pair.tval).
 """
 import json
@@ -108,10 +110,50 @@ def study(h):
             m, tv, n = cluster(v, days)
             row.append([None if m is None else round(m, 2), None if tv is None else round(tv, 1), len(v)])
         curve.append(row)
-    first = {"외국인 먼저": 0, "기관 먼저": 0, "같은 때": 0, "둘 다 아님": 0}
-    for f, t in ev:                      # 저점 20일 전부터 60일 뒤까지, 10일 합계가 처음으로 거래대금의 1% 이상 순매수가 된 때
-        turn = [next((k for k in range(-10, 61, 5) if (x := f.share(w, t + k - 9, t + k)) is not None and x >= 1), 999) for w in (0, 1)]
-        first["둘 다 아님" if turn == [999, 999] else "같은 때" if turn[0] == turn[1] else "외국인 먼저" if turn[0] < turn[1] else "기관 먼저"] += 1
+    def order(where):                    # 0일부터 60일 뒤까지 5일 합계가 처음으로 거래대금의 1% 이상 순매수가 된 때
+        n = {"외국인 먼저": 0, "기관 먼저": 0, "같은 때": 0, "둘 다 아님": 0}
+        for f, t in where:
+            turn = [next((k for k in range(0, 60, 5) if (x := f.share(w, t + k, t + k + 4)) is not None and x >= 1), 999) for w in (0, 1)]
+            n["둘 다 아님" if turn == [999, 999] else "같은 때" if turn[0] == turn[1] else "외국인 먼저" if turn[0] < turn[1] else "기관 먼저"] += 1
+        return {k: round(v / max(1, len(where)) * 100, 1) for k, v in n.items()}
+    g = random.Random(1)
+    first = {"low": order(ev), "any": order([(f, g.randrange(LOOK, D - LOOK)) for f in F for _ in range(20)])}
+
+    # 4. 20% 이상 내려 60일 최저 종가를 찍고 5일 동안 그 아래로 가지 않은 때(5일 뒤면 알 수 있다) 가운데 진짜 저점의 비율
+    tri = []
+    for f in F:
+        for t in range(LOOK, D - LOOK):
+            w = f.c[t - LOOK:t + LOOK + 1]
+            if None in w or w[LOOK] != min(w[:LOOK + 6]) or w[LOOK] / max(w[:LOOK]) - 1 > -FALL:
+                continue
+            a, b = f.share(0, t, t + 4), f.share(1, t, t + 4)
+            if a is None or b is None:
+                continue
+            tri.append((t, min(w[LOOK:]) == w[LOOK] and max(w[LOOK:]) / w[LOOK] - 1 >= RISE, a, b, w[LOOK + 5] / w[LOOK] - 1))
+    med = sorted(x[4] for x in tri)[len(tri) // 2] if tri else 0
+
+    def odds(pick):
+        m, tv, n = cluster([(t, ok * 100) for t, ok, *z in tri if pick(*z)], days)
+        q = [(t, ok) for t, ok, *z in tri if pick(*z)]
+        return [None if m is None else round(m, 1), len(q), round(sum(k for _, k in q) / max(1, len(q)) * 100, 1)]
+
+    def gap(pick):
+        """같은 달 안에서 고른 때와 나머지의 진짜 저점 비율 차이(%p)와 t"""
+        mon = {}
+        for t, ok, *z in tri:
+            mon.setdefault(days[t][:7], ([], []))[0 if pick(*z) else 1].append(ok * 100)
+        d = [sum(a) / len(a) - sum(b) / len(b) for a, b in mon.values() if len(a) >= 3 and len(b) >= 3]
+        if len(d) < 8:
+            return [None, None, len(d)]
+        m = sum(d) / len(d)
+        sd = math.sqrt(sum((x - m) ** 2 for x in d) / (len(d) - 1))
+        return [round(m, 1), round(m / (sd / math.sqrt(len(d))), 1) if sd else 0, len(d)]
+    fb, ib = lambda a, b, r: a >= 1, lambda a, b, r: b >= 1
+    out["test"] = {"med": round(med * 100, 1), "rows": [[k, *odds(p), *gap(p)] for k, p in (
+        ("전체", lambda a, b, r: True), ("외국인이 삼", fb), ("기관이 삼", ib),
+        ("외국인만 삼", lambda a, b, r: a >= 1 and b < 1), ("기관만 삼", lambda a, b, r: a < 1 and b >= 1),
+        ("둘 다 삼", lambda a, b, r: a >= 1 and b >= 1), ("크게 반등", lambda a, b, r: r >= med),
+        ("크게 반등 + 외국인이 삼", lambda a, b, r: r >= med and a >= 1), ("크게 반등 + 외국인이 안 삼", lambda a, b, r: r >= med and a < 1))]}
     out["low"] = {"n": len(ev), "months": len({days[t][:7] for _, t in ev}), "bucket": BUCKET, "curve": curve, "first": first}
 
     # 2·3. 그날의 상태별
@@ -129,7 +171,21 @@ def study(h):
             rows.append([None if m is None else round(m, 2), None if tv is None else round(tv, 1)])
         out["trend"][s] = {"n": sum(q == s for a in st for q in a), "who": rows}
 
-    def after(pick, pool):
+    # 직전 60일 수익률이 비슷한 종목끼리 견주기 위해 그날 3등분 평균을 뺀 수익률
+    adj = {n: [[None] * D for _ in F] for n in R}
+    for t in range(LOOK, D):
+        v = sorted((f.c[t] / f.c[t - LOOK], i) for i, f in enumerate(F) if f.c[t] and f.c[t - LOOK])
+        for q in range(3):
+            part = [i for _, i in v[len(v) * q // 3:len(v) * (q + 1) // 3]]
+            for n, r in R.items():
+                z = [r[i][t] for i in part if r[i][t] is not None]
+                if len(z) >= 10:
+                    m = sum(z) / len(z)
+                    for i in part:
+                        if r[i][t] is not None:
+                            adj[n][i][t] = r[i][t] - m
+
+    def after(pick, pool, R=R):
         """pick(i,t)·pool(i,t) → 보유 기간별 [같은 처지 평균과의 차이 %p, t, 이긴 비율, 건수, 앞 절반, 뒤 절반]"""
         cell, P = {}, [[i for i in range(len(F)) if pool(i, t)] for t in range(D)]
         K = [{i for i in p if pick(i, t)} for t, p in enumerate(P)]
@@ -169,6 +225,10 @@ def study(h):
         ("오르는 종목을 연기금이 삼", "상승 추세 종목끼리", buy(6), is_("up")),
         ("외국인이 먼저, 기관이 뒤따름", "전체 종목", both(buy(0, 39, 20), lambda i, t: not buy(1, 39, 20)(i, t), buy(1)), alls),
         ("기관이 먼저, 외국인이 뒤따름", "전체 종목", both(buy(1, 39, 20), lambda i, t: not buy(0, 39, 20)(i, t), buy(0)), alls))]
+    out["now"] += [[name, "직전 60일 수익률이 비슷한 종목끼리", after(p, alls, adj)] for name, p in (
+        ("외국인이 먼저, 기관이 뒤따름", both(buy(0, 39, 20), lambda i, t: not buy(1, 39, 20)(i, t), buy(1))),
+        ("기관이 먼저, 외국인이 뒤따름", both(buy(1, 39, 20), lambda i, t: not buy(0, 39, 20)(i, t), buy(0))),
+        ("최근 20일 외국인이 삼(기관은 무관)", buy(0)), ("최근 20일 기관이 삼(외국인은 무관)", buy(1)))]
     return out, cut
 
 
@@ -181,7 +241,10 @@ def show(o, cut):
     print("  날짜     " + " ".join(f"{w:>11}" for w in WHO))
     for i, (a, b) in enumerate(L["bucket"]):
         print(f"  {a:+3d}~{b:+3d} " + " ".join(f"{p(r[i][0])}({'-' if r[i][1] is None else format(r[i][1], '+.1f')})".rjust(13) for r in L["curve"]))
-    print("  처음으로 10일 순매수가 거래대금 1%를 넘은 순서(저점 20일 전~60일 뒤):", L["first"])
+    print("  0일부터 5일 순매수가 처음으로 거래대금 1%를 넘은 순서 %:", "저점", L["first"]["low"], "| 아무 날", L["first"]["any"])
+    print(f"\n[4. 60일 최저가 뒤 5일을 버틴 때, 진짜 저점의 비율] (5일 반등 중앙값 {o['test']['med']}%)")
+    for k, m, n, a, g, tv, c in o["test"]["rows"]:
+        print(f"  {k}: {a}% ({n:,}건, 달마다 평균 {m}%), 같은 달 나머지와의 차이 {g}%p t{tv} ({c}개 달)")
     for s, x in (("fall", "20% 이상 내린 상태"), ("up", "상승 추세")):
         t = o["trend"][s]
         print(f"\n[2. {x}인 동안 {t['n']:,}건] 평소와의 차이 %p (t): " + ", ".join(f"{w} {p(m)}({v})" for w, (m, v) in zip(WHO, t["who"])))
@@ -208,7 +271,7 @@ def test():
     show(o, cut)
     L = o["low"]
     at = lambda w, a: L["curve"][w][[b[0] for b in L["bucket"]].index(a)][0]
-    ok = L["n"] >= 80 and at(0, 5) > 3 and at(1, 5) < 0 and at(1, 30) > 3 and at(0, 30) < 0 and L["first"]["외국인 먼저"] > 0.8 * L["n"]
+    ok = L["n"] >= 80 and at(0, 5) > 3 and at(1, 5) < 0 and at(1, 30) > 3 and at(0, 30) < 0 and L["first"]["low"]["외국인 먼저"] > 80 > L["first"]["any"]["외국인 먼저"]
     print("\n자체 점검", "통과" if ok else "실패")
     return ok
 

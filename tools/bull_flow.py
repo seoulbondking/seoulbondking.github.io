@@ -46,6 +46,9 @@ CLOSE_HM = 1540     # 이 시각 전에는 당일 값을 부르지 않는다
 # Bull Box 잠금 설정의 공개키(잠그기만 되고 열 수는 없다). 비밀번호 설정을 새로 만들면 같이 바꿀 것
 PUB = "BK8BMXocj1g+QHf+vyMKu8qMjByuf7oaeeDreCj0l712su5COazXuab54WmAPN2dVWdIg/HyrycT99FnB6btzEM="
 COLS = ("close", "frgn", "orgn", "prsn")     # 종가(원), 순매수(억원)
+# 기관 유형. 이 일곱의 합이 기관 합계다(2026-12-31 네 종목 20일 대조, 차이 2백만원 이내).
+# etc 는 기타법인이라 기관에 들어가지 않는다. 화면의 KIND 와 순서가 같아야 한다
+KINDS = ("scrt", "ivtr", "pe_fund", "fund", "insu", "bank", "mrbn")   # 금융투자 투신 사모 연기금 보험 은행 종금
 
 
 class KisError(RuntimeError):
@@ -148,7 +151,9 @@ def num(x):
 
 
 def parse(raw, last):
-    """{날짜: {close, 주체별 (수량, 금액 원자료)}}. 아직 집계 전이라 모두 0 인 날은 뺀다."""
+    """{날짜: [종가, 주체별 (수량, 금액) 6개, 기관 유형별 금액 목록]}, 금액은 원자료 단위.
+
+    아직 집계 전이라 모두 0 인 날은 뺀다. 유형이 없는 응답(모의투자)이면 목록이 비어 있다."""
     out = {}
     for r in raw:
         d = str(r.get("stck_bsop_date", ""))
@@ -156,7 +161,8 @@ def parse(raw, last):
         c = num(r.get("stck_clpr"))
         if len(d) != 8 or d > last or not c or None in v or not any(v):
             continue
-        out[f"{d[:4]}-{d[4:6]}-{d[6:]}"] = [c] + v
+        t = [num(r.get(k + "_ntby_tr_pbmn")) for k in KINDS]
+        out[f"{d[:4]}-{d[4:6]}-{d[6:]}"] = [c] + v + [[] if None in t else t]
     return out
 
 
@@ -164,7 +170,7 @@ def unit(samples):
     """순매수 대금의 단위를 금액 ÷ (수량×종가) 로 직접 확인한다 → 억원으로 바꾸는 나눗수.
 
     문서에 단위가 적혀 있지 않고, 이 프로젝트는 단위로 세 번 틀렸다. 맞는 단위가 없으면 멈춘다."""
-    q = [abs(a) / (abs(n) * c) for c, *v in samples for n, a in zip(v[::2], v[1::2]) if abs(n) * c > 1e9 and a]
+    q = [abs(a) / (abs(n) * c) for c, *v, _ in samples for n, a in zip(v[::2], v[1::2]) if abs(n) * c > 1e9 and a]
     if len(q) < 5:
         raise KisError("단위를 확인할 표본이 부족합니다")
     m = statistics.median(q)
@@ -175,7 +181,7 @@ def unit(samples):
 
 
 def to_eok(p, div):
-    return {d: [int(c), *(round(a / div, 2) for a in v[1::2])] for d, (c, *v) in p.items()}
+    return {d: [int(c), *(round(a / div, 2) for a in v[1::2] + t)] for d, (c, *v, t) in p.items()}
 
 
 def seal(obj):
@@ -202,6 +208,9 @@ def build(arc, names):
         a = arc.get(c, {})
         if any(d in a for d in days):
             firms[n] = {"code": c, **{k: [a[d][i] if d in a else None for d in days] for i, k in enumerate(COLS)}}
+            if any(len(a[d]) > 4 for d in days if d in a):
+                firms[n]["t"] = [[round(a[d][i], 1) if d in a and len(a[d]) > 4 else None for d in days]
+                                 for i in range(4, 4 + len(KINDS))]
     return {"days": days, "firms": firms}
 
 
@@ -220,8 +229,8 @@ def drop_shifted(out, prices):
                 continue
             if c in [px[ds[j]][3] for j in (k - 1, k + 1) if j >= 0]:
                 hit.append(d)
-                for q in COLS:
-                    f[q][i] = None
+                for q in [f[k] for k in COLS] + f.get("t", []):
+                    q[i] = None
         if hit:
             print(f"  [warn] 수급 {n}: 날짜가 어긋난 {len(hit)}일을 뺐습니다 ({hit[0]}~{hit[-1]})")
 
@@ -261,7 +270,10 @@ def run(args=()):
     def one(c):
         if len(bad) >= 5 and len(bad) == done[0]:
             return                                       # 처음부터 모두 실패하면 나머지는 부르지 않는다
-        old, day, first = dict(arc.get(c, {})), lastday, c not in arc
+        kept = arc.get(c, {})
+        # 유형별 값이 생기기 전 보관분이면 최근 KEEP 일을 한 번 다시 받는다
+        stale = not kis.mock and any(len(v) < 5 for v in list(kept.values())[-KEEP:])
+        old, day, first = {} if stale else dict(kept), lastday, stale or c not in arc
         try:
             for _ in range(8):
                 raw = kis.rows(c, day)
@@ -278,6 +290,7 @@ def run(args=()):
                 bad.append(names[c])
                 if len(bad) <= 3:
                     print(f"  [warn] {names[c]}: {e}")
+        old = {**kept, **old}
         with lock:
             if old:
                 arc[c] = dict(sorted(old.items())[-KEEP * 4:])

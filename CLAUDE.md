@@ -102,6 +102,7 @@ BEA 는 5xx 면 재시도 후 지표 전체를 실패로 돌려 아카이브를 
 - 수급만 받아 올리기: `tools\bull_update.bat` (매크로박스 수집 없이. 스케줄러용은 `nopause` 인자)
 - 숫자 대조: `python tools/bull_flow.py 005930` (저장 없이 최근 10일 표만 출력)
 - 주가 일봉은 `tools/bull_price.py`. 지난달까지 1년치는 `bull_price.enc`(한 달에 한 번 갱신), 이번 달은 `bull_flow.enc` 안에 있다. 해외 종목코드는 그 파일의 `OVERSEAS`
+- 기관은 유형 일곱(금융투자·투신·사모·연기금 등·보험·은행·종금)까지 나온다. 순서는 `bull_flow.py` 의 `KINDS` = 화면의 `KIND`. 회사 이름은 어디서도 공개되지 않는다. `etc` 는 기타법인이라 기관 합계에 넣지 않는다
 - 단위는 금액÷(수량×종가)로 매번 확인하고, 안 맞으면 저장하지 않는다
 - 컵앤핸들(#cup): 판정 코드는 화면의 `cupFind` 하나뿐이다. 해외는 브라우저가, 국내 전 종목(코스피·코스닥 보통주 약 2,600개)은
   `tools/bull_all.py` 가 node 로 같은 코드를 돌려 찾은 것만 `docs/data/bull_cup.enc` 로 올린다. 시세는 KIS 가 아니라

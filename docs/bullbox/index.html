@@ -84,6 +84,9 @@ input,select{min-height:38px;padding:6px 11px;border:1px solid var(--line);borde
 .plot .cp{stroke:var(--act);stroke-width:2.5;fill:none}.plot .pv{stroke:var(--act);stroke-dasharray:6 4}.plot text.pt{fill:var(--act);font-weight:700}.key.cp{background:var(--act)}
 .cups{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:14px;align-items:start}.cups .card{margin:0;scroll-margin-top:60px}.cups h3 a{color:inherit}.cups h3 small{color:var(--mute);font-weight:400;font-size:12.5px;margin-left:8px}.sech{font-size:15.5px;color:var(--head);margin:20px 0 8px}.sech small{font-weight:400;color:var(--mute);font-size:13px;margin-left:8px}
 .chk{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:2px 16px;font-size:13px;margin-top:10px}.chk li:before{content:"✓";color:var(--act);font-weight:700;margin-right:6px}.chk li.no{color:var(--mute)}.chk li.no:before{content:"✗";color:var(--up)}.chk li.na:before{content:"–";color:var(--mute)}
+.duo{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:14px}.side1{border:1px solid var(--line);border-top:3px solid var(--fr);border-radius:8px;padding:12px 12px 10px;min-width:0}.side1.og{border-top-color:var(--og)}.side1 h4,.kind h4{font-size:15px;color:var(--head)}.side1 .px{margin:2px 0 0}.side1 .px b{color:inherit;font-size:21px}.side1 .px b.u{color:var(--up)}.side1 .px b.d{color:var(--down)}.side1 .plot{margin-top:8px}.side1 svg{height:262px;touch-action:pan-y}.side1.hit svg{cursor:pointer}.side1 .btn{width:100%;margin-top:8px}
+.kind{margin-top:14px;padding:14px;background:var(--soft);border-radius:8px}.kind .mode{margin:8px 0 10px}.fl .kind .lead{padding:0 0 6px}.kb li{display:grid;grid-template-columns:5.2em minmax(0,1fr) 5.4em;gap:10px;align-items:center;min-height:32px;font-size:13.5px}.kb .tr{position:relative;height:16px}.kb .tr i{position:absolute;top:0;bottom:0;border-radius:3px}.kb .tr .o{width:1px;top:-8px;bottom:-8px;background:var(--mute);border-radius:0}
+.lk{border:0;background:none;padding:0;color:var(--act);font:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer;min-height:28px}
 .scroll{overflow-x:auto}.fl details{margin-top:12px}.fl summary{cursor:pointer;color:var(--act);font-size:13.5px;min-height:36px;display:flex;align-items:center}
 .rank{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:14px;align-items:start}.rank .card{margin:0;padding:16px 12px 10px}.rank h3{padding:0 8px}
 .rk{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:7px 8px;min-height:44px;border-top:1px solid var(--line);color:inherit;text-decoration:none;align-items:center;border-radius:6px}.rk:hover{background:var(--soft)}
@@ -356,38 +359,66 @@ function candles(A,N,F,cp){
  svg.addEventListener('pointerleave',hide);svg.addEventListener('blur',hide);
  svg.addEventListener('keydown',e=>{const s={ArrowLeft:-1,ArrowRight:1}[e.key];if(s){e.preventDefault();show(tip.hidden?n-1:at+s)}});
  new ResizeObserver(()=>{hide();draw()}).observe(box);requestAnimationFrame(draw);return box}
+const KIND=['금융투자','투신','사모','연기금 등','보험','은행','종금'];
+let kspan=20,kopen=false;
 function flowCard(n){
  const f=FL&&FL.firms[n];if(!f)return null;
- const c=card('외국인·기관 수급','fl'),D=FL.days;
- c.append(el('p','lead','외국인 '+run(streak(f.frgn))+', 기관 '+run(streak(f.orgn))));
- const P=[[1,md(D.at(-1))],[5,'5일'],[20,'20일'],[60,'60일']].filter(([k])=>k<=D.length||k===1);
- const t=el('table','ftab'),h=el('tr'),b=el('tbody');h.append(el('th','','순매수'),...P.map(x=>el('th','',x[1])));t.append(el('thead'),b);t.tHead.append(h);
- for(const [k,x] of WHO){const r=el('tr'),q=el('th');if(k!=='prsn')q.append(el('i','key '+(k==='frgn'?'fr':'og')));q.append(x);r.append(q,...P.map(p=>cell('td',sumN(f[k],p[0]))));b.append(r)}
- const w=el('div','scroll');w.append(t);c.append(w,plot(f,D));
- const d=el('details'),y=el('table','ftab'),yh=el('tr'),yb=el('tbody');yh.append(...['날짜','종가','외국인','기관','개인'].map(x=>el('th','',x)));y.append(el('thead'),yb);y.tHead.append(yh);
- for(let i=D.length-1;i>=Math.max(0,D.length-20);i--){if(f.close[i]==null)continue;const r=el('tr');r.append(el('th','',md(D[i])),el('td','',f.close[i].toLocaleString()),...WHO.map(([k])=>cell('td',f[k][i])));yb.append(r)}
- const s=el('div','scroll');s.append(y);d.append(el('summary','','최근 20일 일별로 보기'),s);c.append(d);
- c.append(el('p','stat','한국투자증권 자료, 한국거래소 체결분 기준. '+md(D.at(-1))+' 마감까지이며 당일 값은 다음 날 오전에 다시 확인해 고칩니다.'));return c}
-function plot(f,D){
- const cum=a=>{let s=0;return a.map(x=>s+=x||0)},L=[['fr','외국인',cum(f.frgn)],['og','기관',cum(f.orgn)]];
- const box=el('div','plot'),lg=el('div','lg'),svg=sv('svg',{role:'img',tabindex:0,'aria-label':'최근 '+D.length+'일 누적 순매수. 외국인 '+eok(L[0][2].at(-1))+', 기관 '+eok(L[1][2].at(-1))}),tip=el('div','tip');tip.hidden=true;
- for(const [k,x] of L){const s=el('span');s.append(el('i','key '+k),x);lg.append(s)}
- box.append(el('h4','',D.length+'일 누적 순매수 ('+md(D[0])+'부터)'),lg,svg,tip);
- const all=[0,...L[0][2],...L[1][2]];let lo=Math.min(...all),hi=Math.max(...all);if(hi===lo)hi=lo+1;
- const raw=(hi-lo)/4,m=10**Math.floor(Math.log10(raw)),st=[1,2,5,10].map(x=>x*m).find(x=>x>=raw);lo=Math.floor(lo/st)*st;hi=Math.ceil(hi/st)*st;
- let W=0,X,cur;const H=210,l=58,r=10,T=8,B=22,Y=v=>T+(hi-v)/(hi-lo)*(H-T-B);
- const draw=()=>{const w=svg.clientWidth;if(!w||w===W)return;W=w;svg.setAttribute('viewBox',`0 0 ${W} ${H}`);X=i=>l+(D.length>1?i/(D.length-1):0)*(W-l-r);svg.replaceChildren();
+ const c=card('외국인·기관 수급','fl'),D=FL.days,P=[[1,md(D.at(-1))],[5,'5일'],[20,'20일'],[60,'60일']].filter(([k])=>k<=D.length||k===1);
+ const duo=el('div','duo'),more=f.t&&el('div','kind'),bt=[];
+ const open=v=>{kopen=v;more.hidden=!v;for(const b of bt)b.setAttribute('aria-expanded',v);bt[0].textContent=v?'기관 상세 접기':'어떤 기관이 샀는지 보기';if(v)kinds(more,f,D,P)};
+ for(const [k,q,x] of [['frgn','fr','외국인'],['orgn','og','기관']]){
+  const s=el('section','side1 '+q),h=el('h4');h.append(el('i','key '+q),x);
+  const t=el('p','px');t.append(cell('b',f[k].at(-1)),el('span','',md(D.at(-1))+' 하루'+(Math.abs(streak(f[k]))>1?', '+run(streak(f[k])):'')));s.append(h,t,plot(f[k],D,q,x));
+  if(k==='orgn'&&more){const b=btn('어떤 기관이 샀는지 보기',()=>open(more.hidden),'btn');bt.push(b);s.append(b);s.classList.add('hit');s.querySelector('svg').addEventListener('click',()=>{if(more.hidden)open(true)})}
+  duo.append(s)}
+ c.append(duo);if(more){more.id='kind';for(const b of bt)b.setAttribute('aria-controls','kind');c.append(more)}
+ const t=el('table','ftab mt'),h=el('tr'),b=el('tbody');h.append(el('th','','순매수 합계'),...P.map(x=>el('th','',x[1])));t.append(el('thead'),b);t.tHead.append(h);
+ for(const [k,x] of WHO){const r=el('tr'),q=el('th');if(k!=='prsn')q.append(el('i','key '+(k==='frgn'?'fr':'og')));
+  if(k==='orgn'&&more){const z=btn(x+' 상세',()=>open(more.hidden),'lk');bt.push(z);z.setAttribute('aria-controls','kind');q.append(z)}else q.append(x);
+  r.append(q,...P.map(p=>cell('td',sumN(f[k],p[0]))));b.append(r)}
+ const w=el('div','scroll');w.append(t);c.append(w);
+ c.append(daily('최근 20일 일별로 보기',['종가','외국인','기관','개인'],D,i=>f.close[i]==null?null:[el('td','',f.close[i].toLocaleString()),...WHO.map(([k])=>cell('td',f[k][i]))]));
+ c.append(el('p','stat','한국투자증권 자료, 한국거래소 체결분 기준. '+md(D.at(-1))+' 마감까지이며 당일 값은 다음 날 오전에 다시 확인해 고칩니다.'));
+ if(more)open(kopen);return c}
+function daily(x,H,D,row){
+ const d=el('details'),y=el('table','ftab'),yh=el('tr'),yb=el('tbody'),s=el('div','scroll');yh.append(...['날짜',...H].map(x=>el('th','',x)));y.append(el('thead'),yb);y.tHead.append(yh);
+ for(let i=D.length-1;i>=Math.max(0,D.length-20);i--){const q=row(i);if(!q)continue;const r=el('tr');r.append(el('th','',md(D[i])),...q);yb.append(r)}
+ s.append(y);d.append(el('summary','',x),s);return d}
+/* 기관 유형별 순매수. f.t 의 순서는 KIND(=bull_flow.py 의 KINDS) */
+function kinds(box,f,D,P){
+ if(!P.some(p=>p[0]===kspan))kspan=P.at(-1)[0];
+ const was=box.querySelector('details')?.open,g=el('div','mode'),name=kspan===1?md(D.at(-1))+' 하루':'최근 '+kspan+'일';g.setAttribute('role','group');g.setAttribute('aria-label','기간');
+ for(const [k,x] of P){const b=btn(k===1?'하루':x,()=>{kspan=k;kinds(box,f,D,P);box.querySelector('[aria-pressed=true]').focus()},'');b.setAttribute('aria-pressed',k===kspan);g.append(b)}
+ const R=KIND.map((x,i)=>[x,sumN(f.t[i],kspan)]).filter(r=>r[1]!=null).sort((a,b)=>b[1]-a[1]),top=R[0],bot=R.at(-1);
+ const say=[top&&top[1]>=.1&&'가장 많이 산 곳은 '+top[0]+'('+eok(top[1])+')',bot&&bot[1]<=-.1&&'가장 많이 판 곳은 '+bot[0]+'('+eok(bot[1])+')'].filter(Boolean).join(', ');
+ const u=el('ul','kb'),lo=Math.min(0,bot?bot[1]:0),hi=Math.max(0,top?top[1]:0),W=hi-lo||1,z=-lo/W*100;
+ for(const [x,v] of R){const li=el('li'),t=el('span','tr'),i=el('i',v>0?'u':'d'),o=el('i','o');i.style.cssText=`left:${v>0?z:z+v/W*100}%;width:${Math.abs(v)/W*100}%`;o.style.left=z+'%';t.append(i,o);li.append(el('b','',x),t,cell('span',v));u.append(li)}
+ const d=daily('유형별 최근 20일 일별로 보기',['기관 합계',...KIND],D,i=>f.t[0][i]==null?null:[cell('td',f.orgn[i]),...f.t.map(a=>cell('td',a[i]))]);d.open=!!was;
+ box.replaceChildren(el('h4','','어떤 기관이 사고팔았나'),g,el('p','lead',name+' 기관 합계 '+eok(sumN(f.orgn,kspan)||0)+'. '+(say?say+'입니다.':'거래가 거의 없었습니다.')),u,d,
+  el('p','stat','금융투자는 증권사 자기 매매, 투신은 공모펀드 운용사, 사모는 사모펀드, 연기금 등은 국민연금 같은 기금입니다. 회사 이름까지는 공개되지 않습니다.'))}
+/* 한 투자자의 누적 순매수(선)와 하루 순매수(막대). 가로축만 같고 눈금은 칸마다 따로다 */
+function plot(A,D,k,name){
+ let s0=0;const C=A.map(x=>s0+=x||0),N=D.length;
+ const box=el('div','plot'),svg=sv('svg',{role:'img',tabindex:0,'aria-label':name+' 최근 '+N+'일 누적 순매수 '+eok(C.at(-1))+', 마지막 날 '+(A.at(-1)==null?'자료 없음':eok(A.at(-1)))}),tip=el('div','tip');tip.hidden=true;box.append(svg,tip);
+ const nice=(a,b,n)=>{if(a===b)b=a+1;const raw=(b-a)/n,m=10**Math.floor(Math.log10(raw)),st=[1,2,5,10].map(x=>x*m).find(x=>x>=raw);return[Math.floor(a/st)*st,Math.ceil(b/st)*st,st]};
+ const [lo,hi,st]=nice(Math.min(0,...C),Math.max(0,...C),3),bm=Math.max(.1,...A.map(x=>Math.abs(x||0)));
+ let W=0,X,cur;const H=262,l=58,r=10,T=22,M=150,V0=176,V1=238,Y=v=>T+(hi-v)/(hi-lo)*(M-T),mid=(V0+V1)/2,B=v=>v/bm*(V1-V0)/2;
+ const draw=()=>{const w=svg.clientWidth;if(!w||w===W)return;W=w;svg.setAttribute('viewBox',`0 0 ${W} ${H}`);const bw=(W-l-r)/N;X=i=>l+(i+.5)*bw;svg.replaceChildren();
+  svg.append(sv('text',{x:l,y:12},N+'일 누적'),sv('text',{x:l,y:V0-6},'하루 순매수'));
   for(let v=lo;v<=hi+st/2;v+=st){const z=Math.abs(v)<st/2;svg.append(sv('line',{class:z?'z':'g',x1:l,x2:W-r,y1:Y(v),y2:Y(v)}),sv('text',{x:l-6,y:Y(v)+4,'text-anchor':'end'},z?'0':eok(v)))}
-  const n=W<500?3:5;for(let k=0;k<n;k++){const i=Math.round(k*(D.length-1)/(n-1));svg.append(sv('text',{x:X(i),y:H-4,'text-anchor':k?k===n-1?'end':'middle':'start'},md(D[i])))}
-  for(const [k,,a] of L)svg.append(sv('path',{class:k,d:a.map((v,i)=>(i?'L':'M')+X(i).toFixed(1)+' '+Y(v).toFixed(1)).join('')}));
+  svg.append(sv('text',{x:l-6,y:V0+8,'text-anchor':'end'},eok(bm)),sv('text',{x:l-6,y:V1,'text-anchor':'end'},eok(-bm)));
+  A.forEach((v,i)=>{if(!v)return;const h=Math.max(1,Math.abs(B(v))),b=Math.max(1,Math.min(bw-2,12));svg.append(sv('rect',{class:v>0?'cu':'cd','stroke-width':0,x:X(i)-b/2,y:v>0?mid-h:mid,width:b,height:h}))});
+  svg.append(sv('line',{class:'z',x1:l,x2:W-r,y1:mid,y2:mid}));
+  const n=W<360?2:3;for(let q=0;q<n;q++){const i=Math.round(q*(N-1)/(n-1));svg.append(sv('text',{x:q?q===n-1?W-r:X(i):l,y:H-6,'text-anchor':q?q===n-1?'end':'middle':'start'},md(D[i])))}
+  svg.append(sv('path',{class:k,d:C.map((v,i)=>(i?'L':'M')+X(i).toFixed(1)+' '+Y(v).toFixed(1)).join('')}));
   cur=sv('g',{});svg.append(cur)};
- let at=D.length-1;const show=i=>{at=Math.max(0,Math.min(D.length-1,i));const x=X(at);cur.replaceChildren(sv('line',{class:'z',x1:x,x2:x,y1:T,y2:H-B}),...L.map(([k,,a])=>sv('circle',{class:k,cx:x,cy:Y(a[at]),r:4})));
-  tip.replaceChildren(el('b','',md(D[at])),...L.map(([k,n,a])=>{const d=el('div'),v=f[k==='fr'?'frgn':'orgn'][at];d.append(el('i','key '+k),n+' 누적 '+eok(a[at])+', 당일 '+(v==null?'-':eok(v)));return d}));
+ let at=N-1;const show=i=>{at=Math.max(0,Math.min(N-1,i));const x=X(at),v=A[at];cur.replaceChildren(sv('line',{class:'z',x1:x,x2:x,y1:T,y2:V1}),sv('circle',{class:k,cx:x,cy:Y(C[at]),r:4}));
+  tip.replaceChildren(el('b','',md(D[at])),el('div','','하루 '+(v==null?'-':eok(v))),el('div','','누적 '+eok(C[at])));
   tip.hidden=false;tip.style.left=Math.max(0,Math.min(W-tip.offsetWidth,x>W/2?x-tip.offsetWidth-12:x+12))+'px'};
- const hide=()=>{tip.hidden=true;cur.replaceChildren()};
- for(const e of ['pointermove','pointerdown'])svg.addEventListener(e,e=>show(Math.round((e.clientX-svg.getBoundingClientRect().left-l)/(W-l-r)*(D.length-1))));
+ const hide=()=>{tip.hidden=true;cur&&cur.replaceChildren()};
+ for(const e of ['pointermove','pointerdown'])svg.addEventListener(e,e=>show(Math.floor((e.clientX-svg.getBoundingClientRect().left-l)/(W-l-r)*N)));
  svg.addEventListener('pointerleave',hide);svg.addEventListener('blur',hide);
- svg.addEventListener('keydown',e=>{const s={ArrowLeft:-1,ArrowRight:1}[e.key];if(s){e.preventDefault();show(tip.hidden?D.length-1:at+s)}});
+ svg.addEventListener('keydown',e=>{const s={ArrowLeft:-1,ArrowRight:1}[e.key];if(s){e.preventDefault();show(tip.hidden?N-1:at+s)}});
  new ResizeObserver(()=>{W=0;if(!cur)return draw();hide();draw()}).observe(box);requestAnimationFrame(draw);return box}
 let who='frgn',span=1;
 function flowRank(){

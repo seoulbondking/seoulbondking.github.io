@@ -112,6 +112,7 @@ KOSIS 의 2020=100 표가 삭제됐다(err 21). yaml 의 `base` 가 아카이브
 - 주가 일봉은 `tools/bull_price.py`. 지난달까지 1년치는 `bull_price.enc`(한 달에 한 번 갱신), 이번 달은 `bull_flow.enc` 안에 있다. 해외 종목코드는 그 파일의 `OVERSEAS`
 - 기관은 유형 일곱(금융투자·투신·사모·연기금 등·보험·은행·종금)까지 나온다. 순서는 `bull_flow.py` 의 `KINDS` = 화면의 `KIND`. 회사 이름은 어디서도 공개되지 않는다. `etc` 는 기타법인이라 기관 합계에 넣지 않는다
 - 단위는 금액÷(수량×종가)로 매번 확인하고, 안 맞으면 저장하지 않는다
+- 동반·엇갈림(#pair): 외국인·기관 순매수가 각각 거래대금의 1% 이상일 때만 센다(화면의 `PMIN` = `bull_pair.py` 의 `MIN`). 이후 주가는 `tools/bull_pair.py` 가 2022년부터의 수급을 받아(처음 80분쯤) `docs/data/bull_pair.enc` 로 만든다. 자동으로 돌지 않으니 갱신하려면 직접 실행. `tools/bull_turn.py` 는 같은 자료로 저점·추세 때 누가 샀는지 본다
 - 컵앤핸들(#cup): 판정 코드는 화면의 `cupFind` 하나뿐이다. 해외는 브라우저가, 국내 전 종목(코스피·코스닥 보통주 약 2,600개)은
   `tools/bull_all.py` 가 node 로 같은 코드를 돌려 찾은 것만 `docs/data/bull_cup.enc` 로 올린다. 시세는 KIS 가 아니라
   GitHub 공개 자료(FinanceData)라 하루치가 몇 초다. 기준을 고치면 `node tools/bull_cup.js`(점검)·`--history`(과거 성과)

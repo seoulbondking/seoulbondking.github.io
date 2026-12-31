@@ -17221,7 +17221,7 @@ const CPI_ROWS = [
 function cpiItemRows() {
   const st = window.__CPI_STRUCT__;
   if (!st) return [];
-  // 전체 계층(대·중분류 + 최말단 품목 458개). 총지수는 상단에 이미 있으므로 제외
+  // 전체 계층(대·중분류 + 최말단 품목 455개). 총지수는 상단에 이미 있으므로 제외
   return st.filter(nd => nd.n !== '총지수')
            .map(nd => ({ label: nd.n, lv: nd.lv, item: nd.n }));
 }
@@ -17274,18 +17274,22 @@ async function enterCpiCombo() {
   refresh();
 }
 
-// 품목성질별 가중치 [2020년, 2022년] — KR_Macro CPI가중치 시트에서 추출 (합=1000)
-// 실증 검증 결과: 2020 가중치 ~2023-12 · 2022 가중치 2024-01~ 가 오차 최소
-// (2025~ 는 2024년 개편 가중치가 적용 중이라 2022 가중치로는 오차 소폭 존재)
+// 품목성질별 가중치 [2020년, 2022년, 2025년] (합=1000)
+//   2020·2022 는 KR_Macro CPI가중치 시트, 2025 는 국가데이터처 개편결과 보도자료(2026-12-18).
+// 실증 검증 결과: 2020 가중치 ~2023-12 · 2022 가중치 2024-01~ 가 오차 최소.
+// 2025 가중치는 '비교 시작월'이 2025-01 이후일 때만 쓴다 — 이때 품목 합과 실제 상승률의
+//   차이가 0.01%p 이내다. 2024년 이전과 비교하는 구간(2025년 전년동월비)은 지수가 연결된
+//   구간이라 2022 가중치가 더 가깝다 (tools/cpi_kr_ctb_check.py).
+const CPI_W25_FROM = '2025-01-01';
 const CPI_W = {
-  'Headline CPI (총지수)': [1000, 1000],
-  '상품': [466.6, 447.6], '농축수산물': [83.8, 75.6], '공업제품': [348.4, 338.3],
-  '전기·가스·수도': [34.4, 33.7], '서비스': [533.4, 552.4], '집세': [98.3, 99.1],
-  '공공서비스': [127.3, 120.0], '개인서비스': [307.8, 333.3],
+  'Headline CPI (총지수)': [1000, 1000, 1000],
+  '상품': [466.6, 447.6, 425.3], '농축수산물': [83.8, 75.6, 71.7], '공업제품': [348.4, 338.3, 314.7],
+  '전기·가스·수도': [34.4, 33.7, 38.9], '서비스': [533.4, 552.4, 574.7], '집세': [98.3, 99.1, 105.2],
+  '공공서비스': [127.3, 120.0, 117.6], '개인서비스': [307.8, 333.3, 351.9],
 };
-const cpiWeight = (label, d) => {
+const cpiWeight = (label, d, p) => {      // d=해당 월, p=비교 시작월
   const w = CPI_W[label];
-  return w ? (d <= '2023-12-31' ? w[0] : w[1]) : null;
+  return w ? (p >= CPI_W25_FROM ? w[2] : d <= '2023-12-31' ? w[0] : w[1]) : null;
 };
 
 // 그 해 12개월 평균 (한 달이라도 없으면 null).
@@ -17296,15 +17300,11 @@ function cpiYearAvg(m, y) {
   m.forEach((v, d) => { if (v != null && d.startsWith(y + '-')) { s += v; n++; } });
   return n === 12 ? s / 12 : null;
 }
-function cpiRel20(T, m) {
-  const t = cpiYearAvg(T, 2020), p = cpiYearAvg(m, 2020);
+function cpiRelY(T, m, y) {
+  const t = cpiYearAvg(T, y), p = cpiYearAvg(m, y);
   return t && p ? t / p : 1;
 }
-
-// 2025년 기준으로 개편된 지수에 옛 가중치를 쓰고 있다는 안내 (새 가중치를 넣으면 지울 것)
-const cpiWNote = () => (cpiData && cpiData.kr_cpi && cpiData.kr_cpi.base === '2025=100')
-  ? '<div style="font-size:12px;color:#b7791f;margin-bottom:8px">※ 지수는 2025년 기준, 가중치는 2020·2022년 것입니다. '
-    + '2025년 가중치를 아직 넣지 않아 최근 기여도는 근사치이고, 개편으로 이름이 바뀌거나 빠진 품목은 빈칸입니다.</div>' : '';
+const cpiRel20 = (T, m) => cpiRelY(T, m, 2020);
 
 // 2-부문 분해: 총지수 ≈ w×A + (1−w)×B 의 w를 최소제곱으로 추정 (가중치 개편 구간별)
 function lsW(T, A, B, dates) {
@@ -17322,12 +17322,13 @@ function twoWayBlocks(title, tSer, aSer, bSer, aL, bL, cols, prevD) {
   const B = new Map(bSer.data.map(p => [p.d, p.v]));
   const ds = tSer.data.map(p => p.d);
   const w1 = lsW(T, A, B, ds.filter(x => x <= '2023-12-31'));
-  const w2 = lsW(T, A, B, ds.filter(x => x > '2023-12-31'));
-  const wOf = x => (x <= '2023-12-31' ? (w1 ?? w2) : (w2 ?? w1));
+  const w2 = lsW(T, A, B, ds.filter(x => x > '2023-12-31' && x < CPI_W25_FROM));
+  const w3 = lsW(T, A, B, ds.filter(x => x >= CPI_W25_FROM));
+  const wOf = (x, p) => (p >= CPI_W25_FROM ? (w3 ?? w2) : x <= '2023-12-31' ? (w1 ?? w2) : (w2 ?? w1));
   const fw = w => w == null ? '?' : (w * 100).toFixed(1) + '%';
   let html = `<div class="block-title" style="margin-top:26px">${title}</div>`
     + `<div style="font-size:12px;color:#8592a3;margin-bottom:4px">추정 가중치(최소제곱): `
-    + `${aL} ${fw(w1)} → ${fw(w2)} (2020→2022 구간)</div>`;
+    + `${aL} ${fw(w1)} → ${fw(w2)} → ${fw(w3)} (2020→2022→2025 구간)</div>`;
   [['MoM 기여도 (%p)', 1], ['YoY 기여도 (%p)', 12]].forEach(([sub, lag]) => {
     const rows = [
       [`전체 (${lag === 1 ? 'MoM' : 'YoY'} %)`, x => {
@@ -17335,10 +17336,10 @@ function twoWayBlocks(title, tSer, aSer, bSer, aL, bL, cols, prevD) {
         return t != null && tp ? (t / tp - 1) * 100 : null; }],
       [aL, x => { const p = prevD(x, lag); if (!p) return null;
         const a = A.get(x), ap = A.get(p), tp = T.get(p);
-        return a != null && ap != null && tp ? (a - ap) / tp * wOf(x) * 100 : null; }],
+        return a != null && ap != null && tp ? (a - ap) / tp * wOf(x, p) * 100 : null; }],
       [bL, x => { const p = prevD(x, lag); if (!p) return null;
         const b = B.get(x), bp = B.get(p), tp = T.get(p);
-        return b != null && bp != null && tp ? (b - bp) / tp * (1 - wOf(x)) * 100 : null; }],
+        return b != null && bp != null && tp ? (b - bp) / tp * (1 - wOf(x, p)) * 100 : null; }],
     ];
     html += `<div class="block-title" style="font-size:12.5px;color:#5a6683">${sub}</div>`
       + '<div class="tscroll"><table class="data vlines"><thead><tr><th>항목</th>'
@@ -17356,7 +17357,7 @@ function twoWayBlocks(title, tSer, aSer, bSer, aL, bL, cols, prevD) {
   return html;
 }
 
-// 구성 품목 트리 (지출목적별 12개 대분류 → 458개 품목)
+// 구성 품목 트리 (지출목적별 12개 대분류 → 455개 품목)
 let cpiItemsCollapsed = null;
 function renderCpiItems() {
   const box = document.getElementById('multiWrap');
@@ -17379,20 +17380,19 @@ function renderCpiItems() {
   const yoyOf = s => { const d = s.data;
     return d.length > 12 ? (d[d.length - 1].v / d[d.length - 13].v - 1) * 100 : null; };
   let html = '<div style="font-size:12.5px;color:#555;margin-bottom:8px">'
-    + 'Headline CPI 구성 458개 품목 · 가중치 합=1000 · ✓ = 생활물가지수 포함(144개) · △ = 전월세(전·월세포함 생활물가에만)'
+    + 'Headline CPI 구성 455개 품목 · 가중치 합=1000 (2025년) · ✓ = 생활물가지수 포함(149개) · △ = 전월세(전·월세포함 생활물가에만)'
     + (hasVals ? '' : ' · <b>품목별 MoM/YoY를 보려면 fetch.py 로 kr_cpi_items 수집</b>') + '</div>';
-  html += cpiWNote();
   html += '<div class="grpbar" style="position:static;padding:0">'
     + '<button id="ciExpand">전체 펼치기</button><button id="ciCollapse">전체 접기</button></div>';
   html += '<div class="tscroll"><table class="data vlines"><thead><tr><th>품목</th>'
-    + '<th>가중치(2022)</th><th>가중치(2020)</th><th>생활물가</th>'
+    + '<th>가중치(2025)</th><th>가중치(2022)</th><th>가중치(2020)</th><th>생활물가</th>'
     + (hasVals ? '<th>MoM %</th><th>YoY %</th><th>지수</th>' : '') + '</tr></thead><tbody>';
   cats.forEach(c => {
     const open = !cpiItemsCollapsed.has(c.name);
     html += `<tr class="p1 parent" data-cat="${c.name}">`
       + `<td><span class="tcaret">${open ? '－' : '＋'}</span>${c.name} `
       + `<span style="color:#8592a3;font-weight:400">(${c.items.length})</span></td>`
-      + `<td>${c.w22.toFixed(1)}</td><td>${c.w20.toFixed(1)}</td><td></td>`
+      + `<td>${c.w25.toFixed(1)}</td><td>${c.w22.toFixed(1)}</td><td>${c.w20.toFixed(1)}</td><td></td>`
       + (hasVals ? '<td></td><td></td><td></td>' : '') + '</tr>';
     if (!open) return;
     c.items.forEach(i => {
@@ -17404,9 +17404,9 @@ function renderCpiItems() {
         vcells = [m, y, lv].map(v =>
           `<td${v != null && v < 0 ? ' class="neg"' : ''}>${v == null ? '' : v.toFixed(2)}</td>`).join('');
       }
-      const livMark = i.liv ? '✓' : (i.n === '전세' || i.n === '월세') ? '△' : '';
+      const livMark = i.liv25 ? '✓' : (i.n === '전세' || i.n === '월세') ? '△' : '';
       html += `<tr><td style="padding-left:28px">${i.n}</td>`
-        + `<td>${i.w22 ?? ''}</td><td>${i.w20 ?? ''}</td><td>${livMark}</td>`
+        + `<td>${i.w25 ?? ''}</td><td>${i.w22 ?? ''}</td><td>${i.w20 ?? ''}</td><td>${livMark}</td>`
         + vcells + '</tr>';
     });
   });
@@ -17569,7 +17569,7 @@ function renderCpiContrib() {
   const itemsInd = cpiData.kr_cpi_items;
   if (!itemsInd) {
     box.innerHTML = '<div style="padding:28px;color:#555;line-height:1.8">'
-      + '품목 단위 기여도를 계산하려면 품목별 지수(458개)가 필요합니다.<br>'
+      + '품목 단위 기여도를 계산하려면 품목별 지수(455개)가 필요합니다.<br>'
       + 'PC에서 <b>python fetch.py --full kr_cpi_items</b> 실행 후 새로고침해 주세요.</div>';
     return;
   }
@@ -17585,11 +17585,11 @@ function renderCpiContrib() {
   const cell = v => `<td${v != null && v < 0 ? ' class="neg"' : ''}>${fmt(v)}</td>`;
 
   const IDX = [
-    ['H', 'Headline CPI', cpiRowSeries('kr_cpi', '총지수'), nd => 1],
-    ['C', 'Core CPI (식료품·에너지 제외, 309품목)', cpiRowSeries('kr_cpi_core', '식료품 및 에너지제외'), nd => nd.core],
-    ['L', '생활물가지수 (144품목)', cpiRowSeries('kr_cpi_living', '생활물가지수'), nd => nd.liv],
-    ['R', '생활물가지수(전월세포함, 146품목)', cpiRowSeries('kr_cpi_living', '월세포함'),
-      nd => nd.liv || nd.jw],
+    ['H', 'Headline CPI', cpiRowSeries('kr_cpi', '총지수'), nd => 1, nd => 1],
+    ['C', 'Core CPI (식료품·에너지 제외, 303품목)', cpiRowSeries('kr_cpi_core', '식료품 및 에너지제외'), nd => nd.core, nd => nd.core25],
+    ['L', '생활물가지수 (149품목)', cpiRowSeries('kr_cpi_living', '생활물가지수'), nd => nd.liv, nd => nd.liv25],
+    ['R', '생활물가지수(전월세포함, 151품목)', cpiRowSeries('kr_cpi_living', '월세포함'),
+      nd => nd.liv || nd.jw, nd => nd.liv25 || nd.jw],
   ];
   let chartCap = null;   // 누적막대 차트용 데이터 (선택된 지수)
   const anaCur = cpiAnaMonth && cols.includes(cpiAnaMonth) ? cpiAnaMonth : null;
@@ -17605,25 +17605,31 @@ function renderCpiContrib() {
       .map(([k, t]) => `<button data-ci="${k}" class="${cpiCtbChartIdx === k ? 'active' : ''}">${t}</button>`).join('')
     + `</div><span style="font-size:12px;color:#8592a3">누적막대=카테고리 기여도 · 선=실제 변화율 · <b>표에서 행 클릭=해당 항목만 차트 표시</b> (± 는 접기)</span>`
     + `<span id="ctbFocusChips" style="display:flex;gap:5px;flex-wrap:wrap"></span></div>`
-    + cpiWNote()
     + `<div class="cchart" style="height:330px;margin-bottom:18px"><canvas id="cpiCtbChart"></canvas></div>`
     + anaBar('caBtn', 'caSel', cols, anaCur, '선택한 달의 기여도를 상품/서비스·공급/근원으로 갈라 읽어 줍니다')
     + '<!--CPIANA-->';
 
   // ≤2021-12: 2020가중치·"2020년 연평균=100" 리레이팅 (cpiRel20)
   // 2022-01~: 2022가중치 + "2022년 연평균=100" 리레이팅 (KR_Macro 방식 — 검증 결과 오차 최소)
+  // 비교 시작월이 2025-01 이후면: 2025가중치·"2025년 연평균=100"
   const LINK = '2021-12-31';
   const MON22 = ['2022-01-31','2022-02-28','2022-03-31','2022-04-30','2022-05-31','2022-06-30',
                  '2022-07-31','2022-08-31','2022-09-30','2022-10-31','2022-11-30','2022-12-31'];
   const avg22 = m => { let s = 0;
     for (const d of MON22) { const v = m.get(d); if (v == null) return null; s += v; }
     return s / 12; };
-  IDX.forEach(([key, label, tSer, memb]) => {
+  // memb20 = 2024년까지의 대상 품목, memb25 = 2025년 개편 뒤 대상 품목 (건강기능식품 등이 근원에서 빠짐)
+  IDX.forEach(([key, label, tSer, memb20, memb25]) => {
+    const memb = nd => memb20(nd) || memb25(nd);
     if (!tSer) return;
     const T = new Map(tSer.data.map(p => [p.d, p.v]));
     const TA = avg22(T);
-    let W20 = 0, W22 = 0;
-    S.forEach(nd => { if (!nd.agg && memb(nd)) { W20 += nd.w20 || 0; W22 += nd.w22 || 0; } });
+    let W20 = 0, W22 = 0, W25 = 0;
+    S.forEach(nd => {
+      if (nd.agg) return;
+      if (memb20(nd)) { W20 += nd.w20 || 0; W22 += nd.w22 || 0; }
+      if (memb25(nd)) W25 += nd.w25 || 0;
+    });
     // 계절 비교('예년 7월')를 하려면 기간 설정과 무관한 전 구간이 필요하다.
     //   → 전 구간으로 계산한 뒤, 화면·표에는 보이는 구간만 잘라 쓴다.
     const ALLD = periodDates;
@@ -17644,12 +17650,16 @@ function renderCpiContrib() {
           }
         }
       }
-      const f20 = m ? cpiRel20(T, m) : 1;
+      const f20 = m ? cpiRel20(T, m) : 1, f25 = m ? cpiRelY(T, m, 2025) : 1;
       contribsF.set(nd.n, ALLD.map(d => {
         if (!m) return null;
         const p = prevOf(d, lag); if (!p) return null;
         const a = m.get(d), b = m.get(p), t = T.get(p);
         if (a == null || b == null || !t) return null;
+        if (p >= CPI_W25_FROM) {
+          return memb25(nd) && nd.w25 != null && W25 ? (a - b) * f25 / t * (nd.w25 / W25) * 100 : null;
+        }
+        if (!memb20(nd)) return null;
         if (d <= LINK) {
           const w = nd.w20;
           return w != null && W20 ? (a - b) * f20 / t * (w / W20) * 100 : null;
@@ -17689,7 +17699,7 @@ function renderCpiContrib() {
     const colSet = cpiCtbCollapsed[key];
 
     out += `<div class="block-title" style="margin-top:24px">${label} — 품목 기여도 `
-      + `(${lag === 1 ? 'MoM' : 'YoY'}, %p) · 가중치합 ${W22.toFixed(1)}</div>`
+      + `(${lag === 1 ? 'MoM' : 'YoY'}, %p) · 가중치합 ${W25.toFixed(1)} (2025년)</div>`
       + '<div class="tscroll"><table class="data vlines"><thead><tr><th>항목</th>'
       + cols.map(d => `<th>${dateLabel(d)}</th>`).join('') + '</tr></thead><tbody>';
     out += `<tr class="lv0 sep-solid"><td>실제 ${lag === 1 ? 'MoM' : 'YoY'} (%)</td>`
@@ -17829,15 +17839,16 @@ function renderCpiCombo() {
   const totalSer = cpiRowSeries('kr_cpi', '총지수');
   const totalMap = totalSer ? new Map(totalSer.data.map(p => [p.d, p.v])) : new Map();
   // 기여도 = 가중치/10 × (P_t − P_{t−lag}) / 총지수_{t−lag}   (라스파이레스 분해)
-  const relMemo = new Map();
-  const rel20 = m => { if (!relMemo.has(m)) relMemo.set(m, cpiRel20(totalMap, m)); return relMemo.get(m); };
+  const relMemo = { 2020: new Map(), 2025: new Map() };
+  const relOf = (m, y) => { const c = relMemo[y];
+    if (!c.has(m)) c.set(m, cpiRelY(totalMap, m, y)); return c.get(m); };
   const contribFn = lag => (m, d, label) => {
-    const w = cpiWeight(label, d);
-    if (w == null) return null;
     const p = prevD(d, lag);
     if (!p) return null;
+    const w = cpiWeight(label, d, p);
+    if (w == null) return null;
     const a = m.get(d), b = m.get(p), t = totalMap.get(p);
-    return a != null && b != null && t ? (a - b) * rel20(m) / t * w / 10 : null;
+    return a != null && b != null && t ? (a - b) * relOf(m, p >= CPI_W25_FROM ? 2025 : 2020) / t * w / 10 : null;
   };
   const allMetrics = [
     { id: 'mom', tab: 'main', title: '전월비 MoM (%)', dec: 2,
@@ -17846,9 +17857,9 @@ function renderCpiCombo() {
     { id: 'yoy', tab: 'main', title: '전년동월비 YoY (%)', dec: 2,
       fn: (m, d) => { const p = prevD(d, 12), a = m.get(d), b = p && m.get(p);
         return a != null && b ? (a / b - 1) * 100 : null; } },
-    { id: 'cmom', tab: 'contrib', title: 'MoM 기여도 (%p) — 구간별 가중치(2020/2022)', dec: 2,
+    { id: 'cmom', tab: 'contrib', title: 'MoM 기여도 (%p) — 구간별 가중치(2020/2022/2025)', dec: 2,
       contrib: true, fn: contribFn(1) },
-    { id: 'cyoy', tab: 'contrib', title: 'YoY 기여도 (%p) — 구간별 가중치(2020/2022)', dec: 2,
+    { id: 'cyoy', tab: 'contrib', title: 'YoY 기여도 (%p) — 구간별 가중치(2020/2022/2025)', dec: 2,
       contrib: true, fn: contribFn(12) },
     { id: 'level', tab: 'main', title: '원지수 · 수준', dec: 2,
       fn: (m, d) => { const a = m.get(d); return a == null ? null : a; } },

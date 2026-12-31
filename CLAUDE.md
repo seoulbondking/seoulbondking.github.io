@@ -91,7 +91,9 @@ BEA 는 5xx 면 재시도 후 지표 전체를 실패로 돌려 아카이브를 
 KOSIS 의 2020=100 표가 삭제됐다(err 21). yaml 의 `base` 가 아카이브와 다르면 병합하지 않고 전체를
 새로 받고, `rename` 은 바뀐 계열 이름을 화면이 찾는 이름으로 되돌리며, `require` 계열이 없으면 실패로
 처리해 아카이브를 지킨다. 기여도는 `cpiRel20` 으로 2020 가중치에 맞춰 되돌려 계산한다.
-**2025년 가중치는 아직 없다** — `cpi_struct.js`·`cpi_weights.js`·`CPI_W` 에 넣고 `cpiWNote` 를 지울 것.
+품목 구성·가중치(`cpi_struct.js`·`cpi_weights.js`)는 `tools/build_cpi_weights.py --write` 가 만든다.
+2025년 가중치는 비교 시작월이 2025-01 이후일 때만 쓰고(`CPI_W25_FROM`), 합이 맞는지는
+`tools/cpi_kr_ctb_check.py` 로 본다 (2026년 차이 0.01%p 이내가 정상).
 
 **이상치 제거는 `drop_before`.** yaml 에 날짜를 적으면 매 수집마다 그 이전을 걸러낸다
 (과거 수집분이 다른 통계였을 때).

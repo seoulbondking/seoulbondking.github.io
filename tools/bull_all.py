@@ -10,8 +10,10 @@
 판정은 화면 코드(docs/bullbox/index.html 의 cupFind)를 node 로 그대로 돌린다. 여기에 따로 두지 않는다.
 수급: 찾은 종목만(보통 20~40개) 컵 왼쪽 고점부터의 외국인·기관 순매수를 한국투자증권 API 로 받는다. bull_flow.py 가
       부를 때만 받고, 따로 실행하면 지난번에 받아 둔 것을 쓴다.
+RS: 전 종목의 3·6·9·12개월 수익률로 상대강도 백분위를 매겨 docs/data/bull_rs.enc 로 따로 올린다(rs 참고).
 보관: data/bull_all.json.gz, data/bull_cup_net.json (커밋 금지) → docs/data/bull_cup.enc (찾은 종목만)
 """
+import bisect
 import csv
 import gzip
 import io
@@ -35,9 +37,11 @@ ROOT = Path(__file__).resolve().parent.parent
 SEED = ROOT / "tools" / "bull_seed.json.xz"
 ARCHIVE = ROOT / "data" / "bull_all.json.gz"
 OUT = ROOT / "docs" / "data" / "bull_cup.enc"
+RS_OUT = ROOT / "docs" / "data" / "bull_rs.enc"
 URL = "https://raw.githubusercontent.com/FinanceData/fdr_krx_data_cache/HEAD/data/listing/krx/{}.csv"
 DESC = URL.replace("/krx/", "/desc/")
 KEEP = 500                               # 컵 65주(325일) + 앞선 상승 120일 + 핸들 30일
+RS_W = ((63, .4), (126, .2), (189, .2), (252, .2))    # (거래일, 가중치). 널리 쓰이는 근사식이고 오닐의 공식 산식은 아니다
 MARKETS = {"KOSPI": "코스피", "KOSDAQ": "코스닥", "KOSDAQ GLOBAL": "코스닥"}
 KST = timezone(timedelta(hours=9))
 
@@ -184,6 +188,34 @@ def final(rows, today):
     return a >= b * 0.98
 
 
+def rs(arc):
+    """상대강도(RS) 백분위. s[코드] = [지금, 20거래일 전(없으면 null), 3·6·9·12개월 수익률(%)].
+    RS 는 점수가 더 낮은 종목의 비율(0~99, 내림)이라 90 이면 상위 10% 안이다.
+    상장 1년이 안 됐거나 최근 5거래일 거래가 전혀 없는 종목은 줄에서 뺀다."""
+    def rank(back):
+        score = {}
+        for c, e in arc["s"].items():
+            p = e["p"][:len(e["p"]) - back]
+            if len(p) > RS_W[-1][0] and any(b[4] for b in p[-5:]):
+                score[c] = sum(w * p[-1][3] / p[-1 - n][3] for n, w in RS_W)
+        v = sorted(score.values())
+        return {c: bisect.bisect_left(v, x) * 100 // len(v) for c, x in score.items()}
+
+    now, old = rank(0), rank(20)
+    ret = lambda p, n: round((p[-1][3] / p[-1 - n][3] - 1) * 100, 1)
+    return {"last": arc["days"][-1], "n": len(now),
+            "s": {c: [r, old.get(c), *(ret(arc["s"][c]["p"], n) for n, _ in RS_W)] for c, r in now.items()}}
+
+
+def put(obj, out, mark):
+    """잠가서 쓴다. 내용이 같으면 그대로 둔다(잠글 때마다 다른 파일이 되어 커밋이 생긴다)."""
+    from tools import bull_flow, bull_price
+    mark, h = ARCHIVE.with_name(mark), bull_price.digest(obj)
+    if not (out.exists() and mark.exists() and mark.read_text() == h):
+        out.write_text(bull_flow.seal(obj), encoding="utf-8")
+        mark.write_text(h)
+
+
 def scan(arc):
     """판정을 node 로 돌려 [{code, p}] 를 받는다."""
     node = shutil.which("node")
@@ -266,16 +298,16 @@ def net(out, api):
 
 def run(*api):
     """api = (kis, 단위 나눗수, 마지막 거래일 YYYYMMDD). 없으면 수급은 보관분만 쓴다."""
-    from tools import bull_flow, bull_price
+    from tools import bull_flow
     now = datetime.now(KST)
     arc = refresh(now)
+    r = rs(arc)
+    put(r, RS_OUT, "bull_rs_out.json")
+    print(f"[ok]   bull_all: RS {r['n']}개 종목 ({r['last']} 종가)")
     names = json.loads(bull_flow.CODES.read_text(encoding="utf-8"))
     out = build(arc, scan(arc), names, describe(arc))
     net(out, api)
-    mark, h = ARCHIVE.with_name("bull_cup_out.json"), bull_price.digest(out)
-    if not (OUT.exists() and mark.exists() and mark.read_text() == h):
-        OUT.write_text(bull_flow.seal(out), encoding="utf-8")
-        mark.write_text(h)
+    put(out, OUT, "bull_cup_out.json")
     print(f"[ok]   bull_all: {out['n']}개 종목 중 컵앤핸들 {len(out['rows'])}개, 수급 {sum('f' in x for x in out['rows'])}개 ({out['last']} 종가)")
     return out
 

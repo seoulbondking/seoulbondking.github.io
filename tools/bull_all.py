@@ -23,7 +23,7 @@ import shutil
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import requests
@@ -41,6 +41,7 @@ RS_OUT = ROOT / "docs" / "data" / "bull_rs.enc"
 URL = "https://raw.githubusercontent.com/FinanceData/fdr_krx_data_cache/HEAD/data/listing/krx/{}.csv"
 DESC = URL.replace("/krx/", "/desc/")
 KEEP = 500                               # 컵 65주(325일) + 앞선 상승 120일 + 핸들 30일
+INDEX = URL.split("listing/")[0] + "index/{}.csv"
 RS_W = ((63, .4), (126, .2), (189, .2), (252, .2))    # (거래일, 가중치). 널리 쓰이는 근사식이고 오닐의 공식 산식은 아니다
 MARKETS = {"KOSPI": "코스피", "KOSDAQ": "코스닥", "KOSDAQ GLOBAL": "코스닥"}
 KST = timezone(timedelta(hours=9))
@@ -188,23 +189,56 @@ def final(rows, today):
     return a >= b * 0.98
 
 
-def rs(arc):
+def indices(days):
+    """{"코스피": days 와 칸을 맞춘 지수 종가, "코스닥": ...}. 하루라도 없으면 그 지수는 뺀다."""
+    out = {}
+    for name, k in (("코스피", "ks11"), ("코스닥", "kq11")):
+        m = {}
+
+        def read(path):
+            r = requests.get(INDEX.format(path), timeout=30)
+            if r.status_code != 404:             # 새해 첫 거래일 전에는 그해 파일이 없다
+                r.raise_for_status()
+                # 휴장일 파일에는 앞 거래일 값이 들어 있어 파일 이름이 아니라 Date 를 쓴다
+                m.update((x["Date"], num(x["Close"])) for x in csv.DictReader(io.StringIO(r.content.decode("utf-8-sig"))))
+        try:
+            for y in range(date.fromisoformat(days[0]).year, date.fromisoformat(days[-1]).year + 1):
+                read(f"year_{k}/{y}")
+            for d in [d for d in days if not m.get(d)][:5]:      # 연간 파일에 아직 안 들어간 날
+                read(f"{k}/{d}")
+        except (requests.RequestException, KeyError, ValueError) as e:
+            print(f"  [warn] bull_all: {name} 지수를 받지 못했습니다 ({type(e).__name__})")
+            continue
+        miss = [d for d in days if not m.get(d)]
+        if miss:
+            print(f"  [warn] bull_all: {name} 지수에 {len(miss)}일이 없어 지수 RS 를 뺍니다 ({miss[-1]})")
+            continue
+        out[name] = [m[d] for d in days]
+    return out
+
+
+def rs(arc, idx=None):
     """상대강도(RS) 백분위. s[코드] = [지금, 20거래일 전(없으면 null), 3·6·9·12개월 수익률(%)].
     RS 는 점수가 더 낮은 종목의 비율(0~99, 내림)이라 90 이면 상위 10% 안이다.
-    상장 1년이 안 됐거나 최근 5거래일 거래가 전혀 없는 종목은 줄에서 뺀다."""
+    상장 1년이 안 됐거나 최근 5거래일 거래가 전혀 없는 종목은 줄에서 뺀다.
+    i[지수] 는 같은 점수를 전 종목 사이에 끼워 넣었을 때의 위치다. 지수는 줄에 넣지 않아 종목의 RS 는 바뀌지 않는다."""
+    point = lambda c: sum(w * c[-1] / c[-1 - n] for n, w in RS_W)
+
     def rank(back):
         score = {}
         for c, e in arc["s"].items():
             p = e["p"][:len(e["p"]) - back]
             if len(p) > RS_W[-1][0] and any(b[4] for b in p[-5:]):
-                score[c] = sum(w * p[-1][3] / p[-1 - n][3] for n, w in RS_W)
+                score[c] = point([b[3] for b in p])
         v = sorted(score.values())
-        return {c: bisect.bisect_left(v, x) * 100 // len(v) for c, x in score.items()}
+        at = lambda x: bisect.bisect_left(v, x) * 100 // len(v)
+        return {c: at(x) for c, x in score.items()}, {k: at(point(c[:len(c) - back])) for k, c in (idx or {}).items()}
 
-    now, old = rank(0), rank(20)
-    ret = lambda p, n: round((p[-1][3] / p[-1 - n][3] - 1) * 100, 1)
+    (now, inow), (old, iold) = rank(0), rank(20)
+    ret = lambda c: [round((c[-1] / c[-1 - n] - 1) * 100, 1) for n, _ in RS_W]
     return {"last": arc["days"][-1], "n": len(now),
-            "s": {c: [r, old.get(c), *(ret(arc["s"][c]["p"], n) for n, _ in RS_W)] for c, r in now.items()}}
+            "i": {k: [r, iold[k], *ret(idx[k])] for k, r in inow.items()},
+            "s": {c: [r, old.get(c), *ret([b[3] for b in arc["s"][c]["p"]])] for c, r in now.items()}}
 
 
 def put(obj, out, mark):
@@ -301,9 +335,9 @@ def run(*api):
     from tools import bull_flow
     now = datetime.now(KST)
     arc = refresh(now)
-    r = rs(arc)
+    r = rs(arc, indices(arc["days"]))
     put(r, RS_OUT, "bull_rs_out.json")
-    print(f"[ok]   bull_all: RS {r['n']}개 종목 ({r['last']} 종가)")
+    print(f"[ok]   bull_all: RS {r['n']}개 종목, 지수 { {k: v[0] for k, v in r['i'].items()} } ({r['last']} 종가)")
     names = json.loads(bull_flow.CODES.read_text(encoding="utf-8"))
     out = build(arc, scan(arc), names, describe(arc))
     net(out, api)

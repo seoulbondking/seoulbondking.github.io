@@ -88,7 +88,7 @@ input,select{min-height:38px;padding:6px 11px;border:1px solid var(--line);borde
 .chk{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:2px 16px;font-size:13px;margin-top:10px}.chk li:before{content:"✓";color:var(--act);font-weight:700;margin-right:6px}.chk li.no{color:var(--mute)}.chk li.no:before{content:"✗";color:var(--up)}.chk li.na:before{content:"–";color:var(--mute)}
 .duo{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:14px}.side1{border:1px solid var(--line);border-top:3px solid var(--fr);border-radius:8px;padding:12px 12px 10px;min-width:0}.side1.og{border-top-color:var(--og)}.side1 h4,.kind h4{font-size:15px;color:var(--head)}.side1 .px{margin:2px 0 0}.side1 .px b{color:inherit;font-size:21px}.side1 .px b.u{color:var(--up)}.side1 .px b.d{color:var(--down)}.side1 .plot{margin-top:8px}.side1 svg{height:262px;touch-action:pan-y}.side1.hit svg{cursor:pointer}.side1 .btn{width:100%;margin-top:8px}
 .kind{margin-top:14px;padding:14px;background:var(--soft);border-radius:8px}.kind .mode{margin:8px 0 10px}.fl .kind .lead{padding:0 0 6px}.kb li{display:grid;grid-template-columns:5.2em minmax(0,1fr) 5.4em;gap:10px;align-items:center;min-height:32px;font-size:13.5px}.kb .tr{position:relative;height:16px}.kb .tr i{position:absolute;top:0;bottom:0;border-radius:3px}.kb .tr .o{width:1px;top:-8px;bottom:-8px;background:var(--mute);border-radius:0}
-.sm{display:block;font-weight:400;font-size:12px;color:var(--mute)}.st .no{color:var(--mute)}.ftab.st tbody th{white-space:normal;word-break:keep-all}.pairs .card>h3{margin-bottom:0}.pairs .ftab{margin-top:6px}.pairs .ftab th a{color:inherit;display:inline-block;padding:3px 0}
+.sm{display:block;font-weight:400;font-size:12px;color:var(--mute)}.st .no{color:var(--mute)}.ftab.st tbody th{white-space:normal;word-break:keep-all;min-width:6em}.pairs .card>h3{margin-bottom:0}.pairs .ftab{margin-top:6px}.pairs .ftab th a{color:inherit;display:inline-block;padding:3px 0}
 .lk{border:0;background:none;padding:0;color:var(--act);font:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer;min-height:28px}
 .scroll{overflow-x:auto}.fl details{margin-top:12px}.fl summary{cursor:pointer;color:var(--act);font-size:13.5px;min-height:36px;display:flex;align-items:center}
 .rank{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:14px;align-items:start}.rank .card{margin:0;padding:16px 12px 10px}.rank h3{padding:0 8px}
@@ -722,9 +722,9 @@ function earnView(){
   const put=(a,z)=>u.append(...L.slice(a,z).map(row)),more=()=>{act.replaceChildren();if(L.length>enMax)act.append(btn('30개 더 보기',()=>{put(enMax,enMax+30);enMax+=30;more()}))};put(0,enMax);more();
   const h=card('어떻게 모았나','mt'),w=el('ul','side');for(const [a,b] of [['보고서','텔레그램에 올라온 증권사 보고서 요약 글과 첨부 PDF의 실적 표에서 숫자를 읽었습니다. 글과 표가 다르면 표를 씁니다. 그림으로만 된 PDF는 읽지 못해 요약 글에 적힌 숫자만 씁니다.'],['평균','증권사마다 가장 최근 보고서 하나씩, 최근 90일 것만 평균합니다. 대부분 한두 곳뿐이라 시장 전체 예상치와 다를 수 있습니다.'],['지난해 실적','연간 표의 지난해 숫자는 보고서에 실린 값입니다.']]){const li=el('li');li.append(el('b','',a),el('span','',b));w.append(li)}h.append(w,el('p','stat','프로그램이 읽은 숫자라 틀릴 수 있습니다. 중요한 판단 전에는 보고서 원문을 확인하세요. 투자 권유가 아닙니다.'));
   v.replaceChildren(c,h)})}
-/* 매크로 수급 분석(macro.enc). 날짜가 적힌 글이고 자동 갱신되지 않는다. 본문의 [글자](주소)는 링크 */
-let MQ;
-const mqText=(e,t)=>{let i=0;for(const m of t.matchAll(/\[([^\]]+)\]\((https:\/\/[^)\s]+)\)/g)){e.append(t.slice(i,m.index),link(m[2],m[1]));i=m.index+m[0].length}e.append(t.slice(i));return e};
+/* 매크로 수급 분석(macro.enc)과 추천주(picks.enc). 날짜가 적힌 글이고 자동 갱신되지 않는다. 본문의 [글자](주소)는 링크, 주소가 #이면 화면 안 이동 */
+const MQ={};
+const mqText=(e,t)=>{let i=0;for(const m of t.matchAll(/\[([^\]]+)\]\(((?:https:\/\/|#)[^)\s]+)\)/g)){const a=m[2][0]==='#'?el('a','',m[1]):link(m[2],m[1]);a.href=m[2];e.append(t.slice(i,m.index),a);i=m.index+m[0].length}e.append(t.slice(i));return e};
 function mqChart(C){
  const all=C.s.flatMap(x=>x[1]),hi=Math.max(0,...all),lo=Math.min(0,...all),P=v=>(hi-v)/(hi-lo)*100,g=el('div','mg'),k=el('div','mk'),d=el('details'),t=el('table','ftab'),h=el('tr'),b=el('tbody'),q=el('div','scroll'),f=v=>(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(1);
  g.setAttribute('role','img');g.setAttribute('aria-label',C.t+'. 숫자는 아래 표에 있습니다');C.s.forEach(([n],j)=>{const s=el('span','',n);s.prepend(el('i','i'+j));k.append(s)});
@@ -737,12 +737,14 @@ function mqTable(H,rows,num){
  const t=el('table',num?'ftab st':'wt'),r=el('tr'),b=el('tbody');r.append(...H.map(x=>el('th','',x)));t.append(el('thead'),b);t.tHead.append(r);
  for(const x of rows){const r=el('tr');x.forEach((v,i)=>{const [a,s]=v.split('|'),c=mqText(el(i?'td':'th',num&&s?'num '+(a[0]==='+'?'u':'d'):''),a);if(s)c.append(el('small','sm',s));if(i)c.dataset.h=H[i];r.append(c)});b.append(r)}
  if(!num)return t;const q=el('div','scroll mt');q.append(t);return q}
-function macroView(){
- const v=$('view');mark('macro');$('ttl').textContent='매크로 수급';$('mode').hidden=true;if(!MQ)v.replaceChildren(el('p','stat','분석을 불러오는 중입니다.'));
- (MQ||(MQ=PK?get('macro.enc').then(e=>open2(e,'bullbox')):get('macro.json'))).then(M=>{if(location.hash!=='#macro')return;
-  const c=card('','mq');c.append(el('p','lead',M.lead),...M.sum.map(t=>mqText(el('p'),t)),el('p','stat',M.made.replaceAll('-','.')+' 작성, '+M.to.slice(5).replace('-','.')+' 장 마감까지. '+M.src+' 채널 글을 실제 수급 숫자와 맞춰 본 분석이며 자동으로 갱신되지 않습니다.'));
+function docView(id,name,note){
+ const v=$('view'),H='#'+id;mark(id);$('ttl').textContent=name;$('mode').hidden=true;if(!MQ[id])v.replaceChildren(el('p','stat','글을 불러오는 중입니다.'));
+ (MQ[id]||(MQ[id]=PK?get(id+'.enc').then(e=>open2(e,'bullbox')):get(id+'.json'))).then(M=>{if(location.hash!==H)return;
+  const c=card('','mq');c.append(el('p','lead',M.lead),...M.sum.map(t=>mqText(el('p'),t)),el('p','stat',note(M.made.replaceAll('-','.')+' 작성, ',M)));
   v.replaceChildren(c,...M.sec.map(([h,B])=>{const c=card(h,'mq');for(const [k,a,b] of B)c.append(k==='chart'?mqChart(a):k==='table'||k==='num'?mqTable(a,b,k==='num'):k==='list'?(u=>{u.append(...a.map(t=>mqText(el('li'),t)));return u})(el('ul')):mqText(el('p',k==='note'?'stat':''),a));return c}))
- }).catch(()=>{MQ=null;if(location.hash==='#macro')v.replaceChildren(el('p','stat','분석을 불러오지 못했습니다. 새로고침해 주세요.'))})}
+ }).catch(()=>{MQ[id]=null;if(location.hash===H)v.replaceChildren(el('p','stat','글을 불러오지 못했습니다. 새로고침해 주세요.'))})}
+const macroView=()=>docView('macro','매크로 수급',(d,M)=>d+M.to.slice(5).replace('-','.')+' 장 마감까지. '+M.src+' 채널 글을 실제 수급 숫자와 맞춰 본 분석이며 자동으로 갱신되지 않습니다.');
+const picksView=()=>docView('picks','추천주',(d,M)=>d+M.to.replaceAll('-','.')+' 종가 기준이며 자동으로 갱신되지 않습니다. 최신 주가와 수급은 종목 이름을 눌러 확인하세요.');
 function firm(n){
  const hits=[];let F;for(const s of S.sectors)for(const c of s.groups)for(const f of c.f)if(f.n===n){F=f;hits.push([s,c])}
  if(!F)return sector('market');
@@ -772,7 +774,7 @@ function search(q){
 function route(){let h=location.hash.slice(1),q='';
  if(h.startsWith('co=')){$('q').value='';let n='';try{n=decodeURIComponent(h.slice(3))}catch{}return firm(n)}
  if(h.startsWith('q=')){try{q=decodeURIComponent(h.slice(2)).trim()}catch{}}
- $('q').value=q;q?search(q):h==='buzz'?buzz():h==='earn'?earnView():h==='macro'?macroView():h==='flow'&&FL?flowRank():h==='pair'&&FL?pairView():h==='cup'&&FL?cupView():sector(h)}
+ $('q').value=q;q?search(q):h==='buzz'?buzz():h==='earn'?earnView():h==='macro'?macroView():h==='picks'?picksView():h==='flow'&&FL?flowRank():h==='pair'&&FL?pairView():h==='cup'&&FL?cupView():sector(h)}
 $('sf').addEventListener('submit',e=>{e.preventDefault();const q=$('q').value.trim();if(S)location.hash=q?'q='+encodeURIComponent(q):cur});
 function chart(){
  const lo=-6,hi=28,P=x=>(x-lo)/(hi-lo)*100,c=card('','chart');
@@ -808,7 +810,7 @@ function start(){
  const m=S.meta;$('asof').textContent=when(m.to)+' 기준, '+m.ch+'개 채널';
  $('foot').textContent='텔레그램 채널 '+m.ch+'곳의 글 '+m.n.toLocaleString()+'건을 정리했습니다. 채널 글의 사실 여부는 공시나 기사 원문과 대조하지 않았습니다. 섹터 분류는 단어 기준이라 어긋난 글이 섞일 수 있습니다. CP·전단채·CD 등 단기 호가와 발행내역 '+m.quote.toLocaleString()+'건, 글 없는 첨부 '+m.empty.toLocaleString()+'건은 뺐습니다. 투자 권유가 아닙니다.';
  for(const [g,ids] of GROUP){$('nav').append(el('b','',g));for(const id of ids){const s=S.sectors.find(x=>x.id===id);if(!s)continue;const a=el('a','',s.name);a.href='#'+id;$('nav').append(a)}
-  if(g==='시장'){const m=el('a','','매크로 수급');m.href='#macro';$('nav').append(m);const a=el('a','','많이 언급된 종목');a.href='#buzz';$('nav').append(a);const e=el('a','','실적 전망');e.href='#earn';$('nav').append(e)}
+  if(g==='시장'){const k=el('a','','추천주');k.href='#picks';$('nav').append(k);const m=el('a','','매크로 수급');m.href='#macro';$('nav').append(m);const a=el('a','','많이 언급된 종목');a.href='#buzz';$('nav').append(a);const e=el('a','','실적 전망');e.href='#earn';$('nav').append(e)}
   if(FL&&g==='시장'){const a=el('a','','수급 순위');a.href='#flow';$('nav').append(a);if(FL.price){const p=el('a','','동반·엇갈림');p.href='#pair';$('nav').append(p);const b=el('a','','컵앤핸들');b.href='#cup';$('nav').append(b)}}}
  route();addEventListener('hashchange',()=>{route();scrollTo(0,0)})}
 (async()=>{

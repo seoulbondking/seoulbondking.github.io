@@ -71,7 +71,10 @@ def calc():
         if len(ds) < 20 or any(d not in f for d in ds):
             why["수급 없음"] += 1
             continue
-        if any(abs(f[d][0] / s["px"][d] - 1) > .004 for d in ds[-5:]):
+        # 수급의 종가는 나중의 분할·증자까지 반영한 값이다. 비율이 1 이 아니라고 빼면 훗날 분할한 종목만 빠지므로, 날마다 같은지만 본다
+        q = [f[d][0] / s["px"][d] for d in ds]
+        m = sorted(q)[len(q) // 2]
+        if any(abs(x / m - 1) > .004 for x in q):
             why["날짜·종가 불일치"] += 1
             continue
         for w in (1, 5, 20):
@@ -79,7 +82,7 @@ def calc():
             s[f"f{w}"], s[f"i{w}"] = (sum(f[d][j] for d in ds[-w:]) / a for j in (1, 2))
             s[f"x{w}"] = s[f"i{w}"] - sum(f[d][4] for d in ds[-w:]) / a if all(len(f[d]) > 4 for d in ds[-w:]) else None
         S.append(s)
-    print(f"신호 {len(sig)}개 중 {len(S)}개 사용, 제외 {why}, {S[0]['d']}~{S[-1]['d']}" if S else why)
+    print(f"신호 {len(sig)}개 중 {len(S)}개 사용, 제외 {why}, {min(s['d'] for s in S)}~{max(s['d'] for s in S)}" if S else why)
     M = np.array([s["d"][:7] for s in S])
     G = {"함께 매수": lambda f, i: (f >= MIN) & (i >= MIN), "외국인 매수": lambda f, i: f >= MIN, "기관 매수": lambda f, i: i >= MIN,
          "외국인만 매수(기관 매도)": lambda f, i: (f >= MIN) & (i <= -MIN), "기관만 매수(외국인 매도)": lambda f, i: (i >= MIN) & (f <= -MIN),

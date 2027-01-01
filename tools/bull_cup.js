@@ -2,6 +2,7 @@
 //   node tools/bull_cup.js              만든 모양으로 자체 점검 + data/bull_price.json 에서 현재 해당 종목 출력
 //   node tools/bull_cup.js --scan       전 종목 판정. bull_all.py 전용
 //   node tools/bull_cup.js --history    전 종목의 과거 돌파 신호와 20·60거래일 뒤 성과 (bull_all.json.gz 필요)
+//   node tools/bull_cup.js --signals 폴더   긴 과거 시세에서 돌파 신호만 뽑기. bull_cup_bt.py 전용
 const fs = require('fs'), path = require('path'), root = path.join(__dirname, '..');
 const html = fs.readFileSync(path.join(root, 'docs/bullbox/index.html'), 'utf8');
 const src = html.slice(html.indexOf('/* 컵앤핸들 판정'), html.indexOf('/* 판정 끝 */'));
@@ -15,6 +16,30 @@ if (process.argv.includes('--scan')) {
     if (p) out.push({ code, p });
   }
   process.stdout.write(JSON.stringify(out));
+  return;
+}
+
+// 긴 과거 백테스트(tools/bull_cup_bt.py 가 부른다): bars.bin(시,고,저,종,거래량 Float64)·segs.json([시작, 개수]) → [구간, i, 기준가, 거래량배수, 미달 수, 컵깊이, 핸들깊이]
+// i 는 돌파일. 판정에는 i-1 까지의 봉만, 돌파 확인에는 i 의 종가·거래량만 쓴다. 거르는 조건은 cupFind 의 '돌파'와 같다.
+if (process.argv.includes('--signals')) {
+  const dir = process.argv[process.argv.indexOf('--signals') + 1], raw = fs.readFileSync(path.join(dir, 'bars.bin'));
+  const F = new Float64Array(raw.buffer, raw.byteOffset, raw.length / 8), out = [];
+  JSON.parse(fs.readFileSync(path.join(dir, 'segs.json'), 'utf8')).forEach(([from, n], g) => {
+    const A = [];
+    for (let i = 0; i < n; i++) { const k = (from + i) * 5; A.push({ o: F[k], h: F[k + 1], l: F[k + 2], c: F[k + 3], v: F[k + 4] }); }
+    for (let i = 80; i < n; i++) {
+      if (A[i].c <= A[i - 1].c) continue;
+      let skip = false, v = 0;
+      for (let j = i - CUP.hmin; j < i; j++) if (A[j].h >= A[i].c) { skip = true; break; }
+      for (let j = i - 4; j <= i && !skip; j++) if (!A[j].v) skip = true;
+      if (skip) continue;
+      const p = cupAt(A, i - 1); if (!p || !p.hand || A[i].c <= p.piv || A[i - 1].c > p.piv) continue;
+      for (let j = i - 50; j < i; j++) v += A[j].v;
+      out.push([g, i, p.piv, A[i].v / (v / 50), p.miss.length, p.dep, p.hd]);
+    }
+  });
+  fs.writeFileSync(path.join(dir, 'signals.json'), JSON.stringify(out));
+  console.log('신호', out.length);
   return;
 }
 

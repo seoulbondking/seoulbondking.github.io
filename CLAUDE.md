@@ -121,6 +121,7 @@ KOSIS 의 2020=100 표가 삭제됐다(err 21). yaml 의 `base` 가 아카이브
   찾은 종목의 외국인·기관 순매수(컵 시작부터)는 `bull_all.py` 의 `net` 이 KIS 로 받아 같은 파일에 넣는다. `bull_flow.py` 가 부를 때만 새로 받는다. 판정에는 쓰지 않는다
   RS(상대강도) 백분위는 `bull_all.py` 의 `rs` 가 전 종목으로 계산해 `docs/data/bull_rs.enc` 로 따로 올린다. 3개월 40%, 6·9·12개월 20%씩의 근사식이고 컵 판정에는 쓰지 않는다. 코스피·코스닥 지수도 같은 식으로 전 종목 사이의 위치를 구해 같은 파일의 `i` 에 넣는다
   RS 를 더한 돌파 백테스트는 `python tools/bull_cup_rs.py 폴더`(`bull_cup_bt.py` 와 같은 폴더). 1분쯤 걸리고 자동으로 돌지 않는다
+  RS 와 수급을 함께 본 과거 성과는 `python tools/bull_rs_flow.py 폴더`, 지금 조건에 맞는 기업 표는 `--now`. 둘 다 JM PC 의 수급 보관분(`data/bull_hist.json.gz`·`bull_flow.json`)이 있어야 한다
   섹터는 Bull Box 기업 목록이 먼저고, 나머지는 `tools/bull_sector.py` 가 업종·주요제품 낱말로 정한다
 - Bull Box 자료 갱신(하루 세 번): 프로젝트 공유 폴더의 `sector-site/update_box.py` 가 텔레그램 새 글·섹터 요약·언급 순위를 만들어 `docs/bullbox/` 의 `data.enc`·`buzz.enc`·`earn.enc` 를 PR 로 올린다. `data_old.enc`·`buzz_old.enc` 는 지난 글이고 주 1회만 바뀐다. 모두 손으로 고치지 않는다
 - 실적 전망(#earn, 기업 화면의 '실적과 전망'): 텔레그램에 올라온 증권사 보고서 PDF 표·요약 글·실적 공시 알림을 프로젝트 공유 폴더 `earnings/earn.py` 가 읽어 `docs/bullbox/earn.enc` 로 만든다. 위 갱신에 함께 돌고, 잘못 읽은 숫자는 `earnings/manual.json` 에 적어 고친다

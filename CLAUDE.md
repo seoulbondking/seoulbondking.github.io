@@ -116,6 +116,7 @@ KOSIS 의 2020=100 표가 삭제됐다(err 21). yaml 의 `base` 가 아카이브
 - 컵앤핸들(#cup): 판정 코드는 화면의 `cupFind` 하나뿐이다. 해외는 브라우저가, 국내 전 종목(코스피·코스닥 보통주 약 2,600개)은
   `tools/bull_all.py` 가 node 로 같은 코드를 돌려 찾은 것만 `docs/data/bull_cup.enc` 로 올린다. 시세는 KIS 가 아니라
   GitHub 공개 자료(FinanceData)라 하루치가 몇 초다. 기준을 고치면 `node tools/bull_cup.js`(점검)·`--history`(과거 성과)
+  2010년부터 상장폐지 종목까지 넣은 백테스트는 `python tools/bull_cup_bt.py 폴더`(시세 400MB 를 그 폴더에 받는다). 자동으로 돌지 않는다
   섹터는 Bull Box 기업 목록이 먼저고, 나머지는 `tools/bull_sector.py` 가 업종·주요제품 낱말로 정한다
 - Bull Box 자료 갱신(하루 세 번): 프로젝트 공유 폴더의 `sector-site/update_box.py` 가 텔레그램 새 글·섹터 요약·언급 순위를 만들어 `docs/bullbox/` 의 `data.enc`·`buzz.enc`·`earn.enc` 를 PR 로 올린다. `data_old.enc`·`buzz_old.enc` 는 지난 글이고 주 1회만 바뀐다. 모두 손으로 고치지 않는다
 - 실적 전망(#earn, 기업 화면의 '실적과 전망'): 텔레그램에 올라온 증권사 보고서 PDF 표·요약 글·실적 공시 알림을 프로젝트 공유 폴더 `earnings/earn.py` 가 읽어 `docs/bullbox/earn.enc` 로 만든다. 위 갱신에 함께 돌고, 잘못 읽은 숫자는 `earnings/manual.json` 에 적어 고친다

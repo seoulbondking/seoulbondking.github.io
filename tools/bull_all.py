@@ -8,7 +8,9 @@
 수정주가: 거래소의 '대비'로 기준가(종가-대비)를 구해 전날 종가와 다르면 그 비율로 과거를 고친다.
       2026-12-31 한국투자증권 수정주가 280곳과 대조: 1년치 종가·고가가 모두 맞았다.
 판정은 화면 코드(docs/bullbox/index.html 의 cupFind)를 node 로 그대로 돌린다. 여기에 따로 두지 않는다.
-보관: data/bull_all.json.gz (커밋 금지) → docs/data/bull_cup.enc (찾은 종목만)
+수급: 찾은 종목만(보통 20~40개) 컵 왼쪽 고점부터의 외국인·기관 순매수를 한국투자증권 API 로 받는다. bull_flow.py 가
+      부를 때만 받고, 따로 실행하면 지난번에 받아 둔 것을 쓴다.
+보관: data/bull_all.json.gz, data/bull_cup_net.json (커밋 금지) → docs/data/bull_cup.enc (찾은 종목만)
 """
 import csv
 import gzip
@@ -18,6 +20,7 @@ import lzma
 import shutil
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -215,17 +218,65 @@ def build(arc, found, names, desc=None):
     return {"last": days[-1], "secs": EXTRA, "n": len(arc["s"]), "days": days[lo:], "rows": out}
 
 
-def run():
+def net(out, api):
+    """찾은 종목마다 외국인·기관 하루 순매수(억원)를 x["f"] = [외국인, 기관] 으로 붙인다. bars 와 칸이 같고 없는 날은 null."""
+    from tools import bull_flow
+    keep, old, bad = ARCHIVE.with_name("bull_cup_net.json"), {}, []
+    try:
+        old = json.loads(keep.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        pass
+
+    def one(x):
+        c, ds = x["code"], out["days"][x["from"]:][:len(x["bars"])]
+        first, have = ds[x["p"]["l"]], dict(old.get(c, {}))
+        if api:
+            kis, div, last = api
+            day, got = last, {}
+            try:
+                for _ in range(16):                      # 한 번에 30일. 컵은 가장 길어야 325일이다
+                    page = bull_flow.to_eok(bull_flow.parse(kis.rows(c, day), last), div)
+                    if not any(d not in got for d in page):
+                        break
+                    got.update(page)
+                    # 더 앞쪽은 보관분이 빈틈없이 덮고 있으면 그만
+                    left = [d for d, b in zip(ds, x["bars"]) if first <= d < min(page) and b[4]]
+                    if kis.mock or not left or all(d in have for d in left):
+                        break
+                    day = left[-1].replace("-", "")
+            except bull_flow.KisError as e:
+                bad.append(f"{x['n']}: {e}")
+            have.update(got)
+        have = {d: v for d, v in sorted(have.items()) if d >= first}
+        if have:
+            v = [have.get(d) for d in ds]
+            f = {k: [q[i] if q else None for q in v] for i, k in enumerate(bull_flow.COLS)}
+            bull_flow.drop_shifted({"days": ds, "firms": {x["n"]: f}}, {x["n"]: dict(zip(ds, x["bars"]))})
+            if any(q is not None for q in f["frgn"]):
+                x["f"] = [[None if q is None else round(q, 1) for q in f[k]] for k in ("frgn", "orgn")]
+        return c, have
+
+    with ThreadPoolExecutor(4) as ex:
+        new = {c: h for c, h in ex.map(one, out["rows"]) if h}
+    if api:
+        keep.write_text(json.dumps(new, separators=(",", ":")), encoding="utf-8")
+    if bad:
+        print(f"  [warn] bull_all: 수급을 받지 못한 종목 {len(bad)}개 {bad[:3]}")
+
+
+def run(*api):
+    """api = (kis, 단위 나눗수, 마지막 거래일 YYYYMMDD). 없으면 수급은 보관분만 쓴다."""
     from tools import bull_flow, bull_price
     now = datetime.now(KST)
     arc = refresh(now)
     names = json.loads(bull_flow.CODES.read_text(encoding="utf-8"))
     out = build(arc, scan(arc), names, describe(arc))
+    net(out, api)
     mark, h = ARCHIVE.with_name("bull_cup_out.json"), bull_price.digest(out)
     if not (OUT.exists() and mark.exists() and mark.read_text() == h):
         OUT.write_text(bull_flow.seal(out), encoding="utf-8")
         mark.write_text(h)
-    print(f"[ok]   bull_all: {out['n']}개 종목 중 컵앤핸들 {len(out['rows'])}개 ({out['last']} 종가)")
+    print(f"[ok]   bull_all: {out['n']}개 종목 중 컵앤핸들 {len(out['rows'])}개, 수급 {sum('f' in x for x in out['rows'])}개 ({out['last']} 종가)")
     return out
 
 

@@ -313,25 +313,25 @@ def run(args=()):
     mark, h = ARCHIVE.with_name("bull_out.json"), bull_price.digest(out)
     if OUT.exists() and mark.exists() and mark.read_text() == h:
         print(f"[ok]   bull_flow: 새 값 없음 ({out['days'][-1]})")
-        cup()
+        cup(kis, div, lastday)
         return True
     OUT.write_text(seal(out), encoding="utf-8")
     mark.write_text(h)
     print(f"[ok]   bull_flow: {len(out['firms'])}/{len(names)}개 기업, {out['days'][0]}~{out['days'][-1]}"
           f" (원자료 단위 {uname})" + (f", 이번에 실패 {len(bad)}개 {bad[:5]}" if bad else "")
           + f" / 주가 {len(out['price']['firms'])}개" + (f", 실패 {len(nop)}개 {nop[:8]}" if nop else ""))
-    cup()
+    cup(kis, div, lastday)
     return True
 
 
-def cup():
-    """국내 전 종목 컵앤핸들. 실패해도 수급·주가 갱신은 그대로 올라간다."""
+def cup(*api):
+    """국내 전 종목 컵앤핸들. api = (kis, 단위 나눗수, 마지막 거래일), 찾은 종목의 수급을 받을 때 쓴다. 실패해도 수급·주가 갱신은 그대로 올라간다."""
     try:
         try:
             from tools import bull_all
         except ImportError:
             import bull_all
-        bull_all.run()
+        bull_all.run(*api)
     except Exception as e:
         print(f"[fail] bull_all: {type(e).__name__} {e}")
 

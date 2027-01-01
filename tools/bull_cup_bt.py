@@ -266,7 +266,30 @@ def report(a, days, s, idx):
     return out, eqs
 
 
+def export(a, s, f):
+    """bull_cup_flow.py 용: 수급이 있는 2019-12-10 이후 신호의 수익률(r)·같은 날 평균 대비(e)와 직전 30일 거래대금(억)·종가."""
+    on = ((a.Date >= START) & (a.age >= 80) & (a.amt20 >= LIQ)).values
+    R = ["r_" + n for n in RULES]
+    base = a.loc[on].groupby("t")[R].mean()
+    s, T, last, out = s[on[s.k]].sort_values("k"), a.Date.dt.strftime("%Y-%m-%d"), {}, []
+    num = lambda v: None if np.isnan(v) else round(float(v), 5)
+    for r in s.itertuples():
+        if r.i - last.get(r.g, -99) < 20:
+            continue
+        last[r.g], k = r.i, r.k
+        if T[k] >= "2019-12-10":
+            q = a.loc[k - 29:k]
+            out.append({"code": a.Code[k], "n": a.Name[k], "d": T[k], "vr": round(r.vr, 2), "miss": r.miss, "cap": round(a.Marcap[k] / 1e8),
+                        "r": {c[2:]: num(a.at[k, c]) for c in R}, "e": {c[2:]: num(a.at[k, c] - base.at[a.t[k], c]) for c in R},
+                        "amt": {x: round(y / 1e8, 2) for x, y in zip(T.loc[q.index], q.Amount)}, "px": dict(zip(T.loc[q.index], q.Close.tolist()))})
+    Path(f).write_text(json.dumps({"rows": out}, ensure_ascii=False), encoding="utf-8")
+    print("신호", len(out), f)
+
+
 if __name__ == "__main__":
     d = Path(sys.argv[1]).resolve()
     a, days, s, idx = build(d)
-    report(a, days, s, idx)
+    if "--signals" in sys.argv:
+        export(a, s, sys.argv[sys.argv.index("--signals") + 1])
+    else:
+        report(a, days, s, idx)

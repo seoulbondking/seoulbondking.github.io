@@ -37,6 +37,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from itertools import combinations
 from pathlib import Path
+from statistics import median
 from xml.etree import ElementTree
 
 import requests
@@ -236,16 +237,19 @@ class Caps:
         if i < 0 or c not in self.adj or c not in self.now:
             return cap, "", ""
         if end not in self.old:
-            self.old[end] = listing(self.days[i]) or {}
-        back = i - len(self.days)                        # 늦게 상장한 종목은 목록이 짧아 뒤에서부터 센다
-        if c not in self.old[end] or len(self.adj[c]) < -back:
+            # 목록 파일의 종가가 날에 따라 몇 % 어긋나는 일이 있어 분기 말 앞뒤 사흘의 가운데 값을 쓴다
+            self.old[end] = {k: listing(self.days[k]) or {} for k in range(max(0, i - 3), min(len(self.days), i + 4))}
+        f = [self.adj[c][k - len(self.days)] / v[c][0] for k, v in self.old[end].items()
+             if c in v and len(self.adj[c]) >= len(self.days) - k]
+        if not f or c not in self.old[end][i]:           # 분기 말 뒤에 상장한 회사
             return cap, "", ""
-        was, f = self.old[end][c], self.adj[c][back] / self.old[end][c][0]
-        grow = self.now[c][1] / was[1]                   # 주식 수가 몇 배가 됐나. f 는 권리락 등으로 조정된 주가 비율
-        if f < 0.9 and grow * f < 0.9:
+        was, f = self.old[end][i][c][1], median(f)       # f: 권리락·액면분할 등으로 조정된 주가 비율
+        grow = self.now[c][1] / was                      # 주식 수가 몇 배가 됐나
+        if f < 0.97 and grow * f < 0.97:
             return None, "무상증자 등으로 주가는 조정됐지만 새 주식이 아직 상장되지 않아 시가총액을 구할 수 없습니다", ""
-        if grow * f > 1.05 or (grow < 0.95 and abs(f - 1) < 0.05):
-            return cap, "", f"{p[:4]}년 {p[5]}분기 말 뒤에 상장주식 수가 {was[1] / 1e4:,.0f}만 주에서 {self.now[c][1] / 1e4:,.0f}만 주로 바뀌었습니다. 그사이 늘거나 준 자본은 반영되지 않아 PBR이 실제와 다를 수 있습니다"
+        if grow > 1.03 and grow * f > 1.03:
+            return cap, "", (f"{p[:4]}년 {p[5]}분기 말 뒤에 상장주식 수가 {was / 1e4:,.0f}만 주에서 {self.now[c][1] / 1e4:,.0f}만 주로 늘었습니다. "
+                             "유상증자 등으로 새 돈이 들어왔다면 PBR이 실제보다 높게 보일 수 있습니다")
         return cap, "", ""
 
 

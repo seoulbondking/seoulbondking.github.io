@@ -151,6 +151,7 @@ header{padding:8px 16px}main{padding:14px 16px 40px}.search{margin:0;width:100%}
 </main></div>
 <script src="chain.js"></script>
 <script src="dart.js"></script>
+<script src="biz.js"></script>
 <script>
 {
 const $=i=>document.getElementById(i);
@@ -746,6 +747,9 @@ function docView(id,name,note){
  }).catch(()=>{MQ[id]=null;if(location.hash===H)v.replaceChildren(el('p','stat','글을 불러오지 못했습니다. 새로고침해 주세요.'))})}
 const macroView=()=>docView('macro','매크로 수급',(d,M)=>d+M.to.slice(5).replace('-','.')+' 장 마감까지. '+M.src+' 채널 글을 실제 수급 숫자와 맞춰 본 분석이며 자동으로 갱신되지 않습니다.');
 const picksView=()=>docView('picks','추천주',(d,M)=>d+M.to.replaceAll('-','.')+' 종가 기준이며 자동으로 갱신되지 않습니다. 최신 주가와 수급은 종목 이름을 눌러 확인하세요.');
+/* 기업 화면 맨 위의 '어떤 기업인가'. 자료 biz.enc, 화면 biz.js */
+let BZF;
+function bizSlot(n){const d=el('div');(BZF||(BZF=PK?get('biz.enc').then(e=>open2(e,'bullbox')):get('biz.json'))).then(D=>{const c=bizCard(n,D,{el,link});if(c){if(d.nextElementSibling)d.nextElementSibling.classList.add('mt');d.replaceWith(c)}else d.remove()}).catch(()=>{BZF=null;d.remove()});return d}
 /* 기업 화면의 '실적' 탭(#co=이름&fin). 분기 실적은 bull_dart.enc(숫자 tools/bull_dart.py, 화면 dart.js), 그 아래가 증권사 전망 */
 let DT;
 function finTab(n,v){
@@ -762,7 +766,7 @@ function firm(n,fin){
  const c=card();c.append(el('p','lead',F.b),el('p','stat','분류: '+hits.map(([a,b])=>a.name+' > '+b.t).join(', ')));
  for(const x of S.sectors)for(const t of x.topics)if(t.g.includes(F.i)){const e=topic(t);e.firstChild.textContent=x.name+', '+t.tag;c.append(e)}
  const back=el('div','act');back.append(btn(s.name+' 기업 목록으로',()=>{mode='co';location.hash=s.id}));c.append(back);
- v.replaceChildren(...[chainCard(n),priceCard(n),flowCard(n)].filter(Boolean),c,feed(n+' 메시지',p=>(p.g||[]).includes(F.i),'',true))}
+ v.replaceChildren(...[bizSlot(n),chainCard(n),priceCard(n),flowCard(n)].filter(Boolean),c,feed(n+' 메시지',p=>(p.g||[]).includes(F.i),'',true))}
 function sector(id){
  const s=S.sectors.find(x=>x.id===id)||S.sectors[0],v=$('view');cur=s.id;mark(s.id);$('ttl').textContent=s.name;$('mode').hidden=false;modes(s);
  if(mode==='co'){v.replaceChildren(...firms(s));return}

@@ -110,6 +110,12 @@ input,select{min-height:38px;padding:6px 11px;border:1px solid var(--line);borde
 .mg{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));margin-top:12px}.mg>div{text-align:center;font-size:12px;color:var(--mute)}.mg .c{position:relative;height:240px;margin-bottom:4px}.mg .c i{position:absolute;width:22%;min-height:1px}.mg .c:before{content:"";position:absolute;left:0;right:0;top:var(--z);height:1px;background:var(--mute)}
 .i0{background:var(--fr)}.i1{background:var(--mute)}.i2{background:var(--act)}.mk{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;margin-top:8px}.mk i{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:6px}
 @media(max-width:560px){.wt thead{display:none}.wt tr{display:block;border-top:1px solid var(--line);padding:10px 0}.wt th,.wt td,.wt tbody th,.wt td:last-child{display:block;width:auto;border:0;padding:0}.wt td:before{content:attr(data-h);display:block;color:var(--mute);font-size:12px;margin-top:4px}}
+/* 현황판 */
+.card>h3 small{font-weight:400;color:var(--mute);font-size:12.5px;margin-left:8px}.bi{display:grid;grid-template-columns:repeat(auto-fit,minmax(138px,1fr));gap:10px;margin:14px 0 4px}.bi>div{background:var(--soft);border-radius:10px;padding:9px 12px}.bi span{display:block;font-size:12.5px;color:var(--mute)}.bi b{display:block;font-size:17px;color:var(--head);font-variant-numeric:tabular-nums;line-height:1.4}.bi .num{text-align:left;font-size:14px}.bi .u{color:var(--up)}.bi .d{color:var(--down)}
+.bc{font-size:13.5px;margin-top:10px}.bc>b{margin-right:10px}.bb{display:flex;gap:2px;height:7px;margin-top:5px}.bb i{border-radius:3px}.bb .z{background:var(--line)}
+.bgs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,400px),1fr));gap:10px}.bg{border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-width:0}.bh{display:grid;grid-template-columns:minmax(0,1fr) auto 84px;gap:10px;align-items:center}.bh h4{font-size:14.5px;color:var(--head);line-height:1.35}.bh h4 small{display:block;font-weight:400;font-size:12px;color:var(--mute)}.bh .num{font-size:17px;font-weight:700}
+.bs{width:84px;height:30px;fill:none;stroke:var(--mute);stroke-width:1.5;stroke-linejoin:round}.bs.u{stroke:var(--up)}.bs.d{stroke:var(--down)}.bs line{stroke:var(--mute);stroke-width:1;stroke-dasharray:2 2;opacity:.7}
+.bw{display:flex;flex-wrap:wrap;gap:0 12px;margin-top:5px;font-size:13px;align-items:baseline}.bf{white-space:nowrap;color:inherit;text-decoration:none;padding:3px 0}a.bf:hover>span:first-child{text-decoration:underline}.bf .num{font-weight:400}.bf.big,.bf.big .num{font-weight:700}.bm{color:var(--mute)}.bw .lk{font-size:12.5px}
 /* 반도체 밸류체인 그림 */
 .vc{display:grid;gap:22px;margin-top:12px}.vs{position:relative;display:grid;grid-template-columns:150px minmax(0,1fr);gap:8px 14px;background:var(--soft);border-radius:12px;padding:12px}
 .vs+.vs:before{content:"▼";position:absolute;top:-21px;left:76px;font-size:12px;line-height:20px;color:var(--mute)}
@@ -152,6 +158,7 @@ header{padding:8px 16px}main{padding:14px 16px 40px}.search{margin:0;width:100%}
 <script src="chain.js"></script>
 <script src="dart.js"></script>
 <script src="biz.js"></script>
+<script src="board.js"></script>
 <script>
 {
 const $=i=>document.getElementById(i);
@@ -757,6 +764,15 @@ function earnView(){
   const put=(a,z)=>u.append(...L.slice(a,z).map(row)),more=()=>{act.replaceChildren();if(L.length>enMax)act.append(btn('30개 더 보기',()=>{put(enMax,enMax+30);enMax+=30;more()}))};put(0,enMax);more();
   const h=card('어떻게 모았나','mt'),w=el('ul','side');for(const [a,b] of [['보고서','텔레그램에 올라온 증권사 보고서 요약 글과 첨부 PDF의 실적 표에서 숫자를 읽었습니다. 글과 표가 다르면 표를 씁니다. 그림으로만 된 PDF는 읽지 못해 요약 글에 적힌 숫자만 씁니다.'],['평균','증권사마다 가장 최근 보고서 하나씩, 최근 90일 것만 평균합니다. 대부분 한두 곳뿐이라 시장 전체 예상치와 다를 수 있습니다.'],['지난해 실적','연간 표의 지난해 숫자는 보고서에 실린 값입니다.']]){const li=el('li');li.append(el('b','',a),el('span','',b));w.append(li)}h.append(w,el('p','stat','프로그램이 읽은 숫자라 틀릴 수 있습니다. 중요한 판단 전에는 보고서 원문을 확인하세요. 투자 권유가 아닙니다.'));
   v.replaceChildren(c,h)})}
+/* 국내·해외 현황판. 자료 bull_board_kr.enc·bull_board_us.enc, 화면 board.js */
+const BD={};
+function board(us){
+ const v=$('view'),k=us?'us':'kr',at=location.hash;mark('board');$('ttl').textContent='현황판';$('mode').hidden=false;
+ $('mode').replaceChildren(...[['국내',''],['미국','-us']].map(([t,x])=>{const b=btn(t,()=>{location.hash='board'+x},'');b.setAttribute('aria-pressed',!!x===us);return b}));
+ v.replaceChildren(el('p','stat','시세를 불러오는 중입니다.'));
+ (BD[k]||(BD[k]=PK?get('../data/bull_board_'+k+'.enc').then(e=>open2(e,'bullflow')):get('board_'+k+'.json'))).then(K=>{if(location.hash!==at)return;
+  v.replaceChildren(...boardView(K,S.sectors,new Set(S.sectors.flatMap(s=>s.groups.flatMap(g=>g.f.map(f=>f.n)))),{el,sv,btn,card}))
+ }).catch(()=>{BD[k]=null;if(location.hash===at)v.replaceChildren(el('p','stat','현황판 자료를 불러오지 못했습니다. 새로고침해 주세요.'))})}
 /* 매크로 수급 분석(macro.enc)과 추천주(picks.enc). 날짜가 적힌 글이고 자동 갱신되지 않는다. 본문의 [글자](주소)는 링크, 주소가 #이면 화면 안 이동 */
 const MQ={};
 const mqText=(e,t)=>{let i=0;for(const m of t.matchAll(/\[([^\]]+)\]\(((?:https:\/\/|#)[^)\s]+)\)/g)){const a=m[2][0]==='#'?el('a','',m[1]):link(m[2],m[1]);a.href=m[2];e.append(t.slice(i,m.index),a);i=m.index+m[0].length}e.append(t.slice(i));return e};
@@ -822,7 +838,7 @@ function route(){let h=location.hash.slice(1),q='';
  if(h.startsWith('co=')){$('q').value='';let n='',[x,t]=h.slice(3).split('&');try{n=decodeURIComponent(x)}catch{}return firm(n,t==='fin')}
  if(h!=='buzz')bzAt=null;
  if(h.startsWith('q=')){try{q=decodeURIComponent(h.slice(2)).trim()}catch{}}
- $('q').value=q;q?search(q):h==='buzz'?buzz():h==='earn'?earnView():h==='macro'?macroView():h==='picks'?picksView():h==='flow'&&FL?flowRank():h==='pair'&&FL?pairView():h==='cup'&&FL?cupView():sector(h)}
+ $('q').value=q;q?search(q):h==='board'||h==='board-us'?board(h==='board-us'):h==='buzz'?buzz():h==='earn'?earnView():h==='macro'?macroView():h==='picks'?picksView():h==='flow'&&FL?flowRank():h==='pair'&&FL?pairView():h==='cup'&&FL?cupView():sector(h)}
 $('sf').addEventListener('submit',e=>{e.preventDefault();const q=$('q').value.trim();if(S)location.hash=q?'q='+encodeURIComponent(q):cur});
 function chart(){
  const lo=-6,hi=28,P=x=>(x-lo)/(hi-lo)*100,c=card('','chart');
@@ -858,7 +874,7 @@ function start(){
  const m=S.meta;$('asof').textContent=when(m.to)+' 기준, '+m.ch+'개 채널';
  $('foot').textContent='텔레그램 채널 '+m.ch+'곳의 글 '+m.n.toLocaleString()+'건을 정리했습니다. 채널 글의 사실 여부는 공시나 기사 원문과 대조하지 않았습니다. 섹터 분류는 단어 기준이라 어긋난 글이 섞일 수 있습니다. CP·전단채·CD 등 단기 호가와 발행내역 '+m.quote.toLocaleString()+'건, 글 없는 첨부 '+m.empty.toLocaleString()+'건은 뺐습니다. 투자 권유가 아닙니다.';
  for(const [g,ids] of GROUP){$('nav').append(el('b','',g));for(const id of ids){const s=S.sectors.find(x=>x.id===id);if(!s)continue;const a=el('a','',s.name);a.href='#'+id;$('nav').append(a)}
-  if(g==='시장'){const k=el('a','','추천주');k.href='#picks';$('nav').append(k);const m=el('a','','매크로 수급');m.href='#macro';$('nav').append(m);const a=el('a','','많이 언급된 종목');a.href='#buzz';$('nav').append(a);const e=el('a','','실적 전망');e.href='#earn';$('nav').append(e);}
+  if(g==='시장'){const z=el('a','','현황판');z.href='#board';$('nav').append(z);const k=el('a','','추천주');k.href='#picks';$('nav').append(k);const m=el('a','','매크로 수급');m.href='#macro';$('nav').append(m);const a=el('a','','많이 언급된 종목');a.href='#buzz';$('nav').append(a);const e=el('a','','실적 전망');e.href='#earn';$('nav').append(e);}
   if(FL&&g==='시장'){const a=el('a','','수급 순위');a.href='#flow';$('nav').append(a);if(FL.price){const p=el('a','','동반·엇갈림');p.href='#pair';$('nav').append(p);const b=el('a','','컵앤핸들');b.href='#cup';$('nav').append(b)}}}
  route();addEventListener('hashchange',()=>{route();scrollTo(0,0)})}
 (async()=>{

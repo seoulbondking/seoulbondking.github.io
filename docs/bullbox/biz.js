@@ -1,4 +1,4 @@
-/* Bull Box 기업 화면 '요약' 탭 맨 위의 '어떤 기업인가'. 자료 biz.enc 는 tools/bull_biz_data.json 으로 만든다.
+/* Bull Box 기업 화면 '요약' 탭 맨 위의 '어떤 기업인가'. 자료 biz.enc 는 프로젝트 공유 폴더 biz/src/build.py 로 만든다.
    index.html 이 bizCard(기업 이름, 자료, {el,link}) 로 부른다.
    기업 하나: d 소개, p [[제품, 설명, 비중%|null]], b 비중 기준, n 덧붙임, no 접수번호 또는 s [[출처 이름, 주소]], g [사진 번호]
    사진: {f 파일, c 설명, own 그 회사 제품인지, by 찍은 사람, l 이용 조건, lu 조건 주소, u 원본 주소} */

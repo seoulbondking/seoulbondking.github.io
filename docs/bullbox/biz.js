@@ -27,6 +27,6 @@ window.bizCard=(n,D,{el,link})=>{
  (f.s||[]).forEach(([t,u],i)=>s.append(i||f.no?', ':'',link(u,t+' ↗')));if(f.no||(f.s||[]).length)l.append(s);
  g.append(l);
  if(G.length){const q=el('div','pics');g.classList.add('ph');for(const p of G){const e=el('figure'),m=el('img'),k=el('figcaption','',p.c),z=el('small');m.src='pics/'+p.f;m.alt=p.c;m.loading='lazy';
-   m.addEventListener('error',()=>e.remove());z.append((p.own?'':'이해를 돕는 같은 종류의 사진. ')+'사진 ',link(p.u,p.by),', ',p.lu?link(p.lu,p.l):p.l);k.append(z);e.append(m,k);q.append(e)}g.append(q)}
+   m.addEventListener('error',()=>e.remove());z.append((p.own?'':'이해를 돕는 같은 종류의 사진. ')+'사진 ',link(p.u,p.by),', ',p.lu?link(p.lu,p.l):p.l,/^CC BY/.test(p.l)?', 크기 줄임':'');k.append(z);e.append(m,k);q.append(e)}g.append(q)}
  c.append(g);return c}
 }

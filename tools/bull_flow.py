@@ -236,6 +236,31 @@ def drop_shifted(out, prices):
 
 
 def run(args=()):
+    """수급·주가·컵앤핸들, 그다음 DART 실적. 앞이 실패해도 DART 실적은 돈다."""
+    err = ok = None
+    try:
+        ok = flow(args)
+    except Exception as e:
+        err = e
+    if all(a.startswith("--") for a in args):
+        dart()
+    if err:
+        raise err
+    return ok
+
+
+def dart():
+    try:
+        try:
+            from tools import bull_dart
+        except ImportError:
+            import bull_dart
+        bull_dart.run()
+    except Exception as e:
+        print(f"[fail] bull_dart: {type(e).__name__} {e}")
+
+
+def flow(args=()):
     if not (os.environ.get("KIS_APP_KEY", "").strip() and os.environ.get("KIS_APP_SECRET", "").strip()):
         print("[skip] bull_flow: .env 에 KIS_APP_KEY / KIS_APP_SECRET 이 없습니다")
         return False

@@ -131,7 +131,7 @@ KOSIS 의 2020=100 표가 삭제됐다(err 21). yaml 의 `base` 가 아카이브
   PER·PBR 은 `worth()`: 시가총액(우선주 포함, 자사주 안 뺌, FinanceData 종목표) ÷ 최근 네 분기 지배주주 순이익·최근 보고서의 지배주주 자본(신종자본증권 포함). 못 구하면 비운다. 권리락 뒤 새 주식이 상장되기 전에는 시가총액이 작게 나오므로 `Caps.at` 이 가려내 비운다
   기업 목록에 없는 회사는 탭을 열 수 없다. 관심 기업을 늘리려면 `firms.py` 와 `tools/bull_codes.json` 에도 있어야 한다
   브리핑 이유는 `tools/bull_dart_brief.json`(초안)이나 PC 의 claude 명령이 쓰고, `bull_dart_brief.py` 의 `check` 가 원문을 열어 날짜·낱말·숫자를 확인한 것만 싣는다. 기준을 느슨하게 하지 말 것
-- 어떤 기업인가(기업 화면 '요약' 탭 맨 위): 소개·제품별 매출 비중. 자동 갱신되지 않는다. `tools/bull_biz.py` 가 PC 에서 공시 '사업의 내용'을 받으면, 프로젝트 공유 폴더 `biz/src/` 의 글(`t/*.txt` 국내, `fo.txt` 해외·비상장)을 고치고 `check.py`(비중을 공시 원문과 대조)·`build.py` 를 돌려 `sector-site/encrypt.py` 로 `docs/bullbox/biz.enc` 를 만든다. 확인 못 한 비중은 비워 둔다. 화면은 `docs/bullbox/biz.js`
+- 어떤 기업인가(기업 화면 '요약' 탭 맨 위): 소개·제품별 매출 비중. 자동 갱신되지 않는다. `tools/bull_biz.py` 가 PC 에서 공시 '사업의 내용'을 받으면, 프로젝트 공유 폴더 `biz/src/` 의 글(`t/*.txt` 국내, `fo.txt` 해외·비상장)을 고치고 `check.py`(비중을 공시 원문과 대조)·`build.py` 를 돌려 `sector-site/encrypt.py` 로 `docs/bullbox/biz.enc` 를 만든다. 확인 못 한 비중은 비워 둔다. 화면은 `docs/bullbox/biz.js`. 사진(`docs/bullbox/pics/`)은 위키미디어 공용의 자유 이용 사진만 쓰고 찍은 사람·이용 조건·원본 주소를 함께 적는다. 어느 기업에 어떤 사진을 붙일지는 `biz/src/pmap.txt`(`*` 는 그 회사 제품), 만드는 것은 `pics.py`
 - 추천주(#picks): 날짜가 적힌 글이고 자동 갱신되지 않는다. 원본은 프로젝트 공유 폴더 `sector-site/picks/gen.py` 이고, `sector-site/encrypt.py` 로 `docs/bullbox/picks.enc` 를 만든다. 화면은 매크로 수급과 같은 `docView`
 - 매크로 수급(#macro): 날짜가 적힌 분석 글이고 자동 갱신되지 않는다. 원본은 프로젝트 공유 폴더 `sector-site/macro/gen.py` 이고, `sector-site/encrypt.py` 로 `docs/bullbox/macro.enc` 를 만든다. 숫자는 `tools/bull_market.py`
 - 반도체 밸류체인 그림: 기업별 위치와 설명은 `docs/bullbox/chain.js` 에 있다. 반도체 기업을 추가하면 여기에도 한 줄 넣고 `node tools/bull_chain.js` 로 점검. 맞는 칸이 없는 기업(디스플레이·전자부품 등)은 넣지 않는다

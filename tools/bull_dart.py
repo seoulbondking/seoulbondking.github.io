@@ -52,6 +52,7 @@ CSV = DATA / "bull_dart.csv"
 MARK = DATA / "bull_dart_out.json"
 OUT = ROOT / "docs" / "data" / "bull_dart.enc"
 NQ = 12
+LISTING = "https://raw.githubusercontent.com/FinanceData/fdr_krx_data_cache/HEAD/data/listing/krx/{}.csv"   # bull_all.py 와 같은 자료
 API = "https://opendart.fss.or.kr/api/"
 REPRT = {1: "11013", 2: "11012", 3: "11014", 4: "11011"}
 ITEMS = ("rev", "cogs", "sga", "opex", "op", "pre", "net")
@@ -186,7 +187,27 @@ def statement(api, corp, p, fs):
     rows = [r for r in j["list"] if r["sj_div"] == "IS"] or [r for r in j["list"] if r["sj_div"] == "CIS"]
     rows.sort(key=lambda r: int(r.get("ord") or 0))
     # 접수번호가 목록보다 늦게 따라올 수 있어, 실제로 받은 자료의 번호를 함께 둔다
-    return {"no": j["list"][0].get("rcept_no", ""), "rows": [{k: r.get(k) for k in FIELDS} for r in rows]}
+    bs = [{k: r.get(k) for k in FIELDS[1:3] + ("thstrm_amount",)} for r in j["list"]
+          if r["sj_div"] == "BS" and re.search("Equity|controllingInterest|자본총계|지배", (r.get("account_id") or "") + clean(r.get("account_nm")))]
+    return {"no": j["list"][0].get("rcept_no", ""), "rows": [{k: r.get(k) for k in FIELDS} for r in rows], "bs": bs}
+
+
+def caps(now):
+    """(종가 날짜, {종목코드 앞 다섯 자리: 시가총액}). 우선주까지 더한다. 우선주는 보통주와 앞 다섯 자리가 같다."""
+    for k in range(12):
+        d = f"{now - timedelta(days=k):%Y-%m-%d}"
+        r = requests.get(LISTING.format(d), timeout=30)
+        if r.status_code == 404:
+            continue
+        r.raise_for_status()
+        out = {}
+        for x in csv.DictReader(io.StringIO(r.content.decode("utf-8-sig"))):
+            m = re.sub(r"\D", "", x["Marcap"] or "")
+            if m and x["Market"].startswith("KOS"):
+                out[x["Code"][:5]] = out.get(x["Code"][:5], 0) + int(m)
+        if len(out) > 2000:                              # 휴장일 파일은 시가총액이 비어 있다
+            return d, out
+    raise ValueError("시가총액 파일을 찾지 못함")
 
 
 def prices(code, today):
@@ -432,6 +453,72 @@ def quarter(raw, p):
     return out, note
 
 
+# ---------- PER·PBR ----------
+def tail(r):
+    return re.split(r"[_:]", r["account_id"] or "")[-1]
+
+
+def part(rows, field, mine, other):
+    """(지배주주 몫, 비지배 몫). 표준 계정 이름이 먼저, 없으면 한글 이름. 포괄손익 줄은 이름이 같아도 쓰지 않는다."""
+    def find(key, ok):
+        L = [r for r in rows if won(r[field]) is not None and "Comprehensive" not in tail(r) and "포괄" not in clean(r["account_nm"])]
+        return next((won(r[field]) for r in L if tail(r) == key), None) if any(tail(r) == key for r in L) else \
+            next((won(r[field]) for r in L if ok(clean(r["account_nm"]))), None)
+    return find(mine, lambda n: "지배" in n and "비지배" not in n), find(other, lambda n: "비지배" in n)
+
+
+def owner(rows, field, solo):
+    """지배주주 순이익. solo 는 비지배 지분이 없는 회사라 순이익 전체가 곧 지배주주 몫인지."""
+    if not rows:
+        return None
+    net = col(rows, field)["net"]
+    if solo:
+        return net
+    a, b = part(rows, field, "ProfitLossAttributableToOwnersOfParent", "ProfitLossAttributableToNoncontrollingInterests")
+    if None not in (net, b):
+        return net - b if a is None or abs(a + b - net) <= max(2_000_000, abs(net) // 1000) else None
+    return a
+
+
+def equity(bs):
+    """(지배주주 자본, 비지배 지분이 없는지)"""
+    total = next((won(r["thstrm_amount"]) for r in bs if tail(r) == "Equity"), None)
+    if total is None:
+        total = next((won(r["thstrm_amount"]) for r in bs if clean(r["account_nm"]) == "자본총계"), None)
+    a, b = part(bs, "thstrm_amount", "EquityAttributableToOwnersOfParent", "NoncontrollingInterests")
+    if total is not None and not b:
+        return total, True
+    if total is not None and (a is None or abs(a + b - total) <= max(2_000_000, abs(total) // 1000)):
+        return total - b, False
+    return None, False
+
+
+def worth(a, cap, day):
+    """PER·PBR 재료. 시가총액은 우선주까지, 이익은 최근 네 분기 지배주주 순이익, 자본은 가장 최근 보고서의 지배주주 몫."""
+    raw, p = a["raw"], a["last"]
+    eq, solo = equity((raw.get(p) or {}).get("bs") or [])
+    solo = solo or a.get("fs") == "OFS"
+    y, q, ni, why = int(p[:4]), int(p[5]), None, ""
+    if q == 4:
+        ni = owner(rep(raw, p), "thstrm_amount", solo)
+    else:
+        # 최근 네 분기 = 지난해 전체 + 올해 누적 - 지난해 같은 기간 누적
+        full, now = owner(rep(raw, qstr(y - 1, 4)), "thstrm_amount", solo), rep(raw, p)
+        first = lambda rows, *fs: next((v for f in fs for v in [owner(rows, f, solo)] if v is not None), None)
+        cum = first(now, "thstrm_add_amount", *(["thstrm_amount"] if q == 1 else []))
+        old = [v for v in (first(rep(raw, qstr(y - 1, q)), "thstrm_add_amount", *(["thstrm_amount"] if q == 1 else [])),
+                           first(now, "frmtrm_add_amount", *(["frmtrm_q_amount", "frmtrm_amount"] if q == 1 else []))) if v is not None]
+        if None not in (full, cum) and old:
+            c = [full + cum - v for v in old]
+            if max(c) - min(c) > max(1e8, abs(c[0]) * 0.03):
+                why = f"회사가 지난해 누적 순이익을 고쳐 최근 네 분기 합을 확정할 수 없습니다({c[0] / 1e8:,.0f}억원 또는 {c[-1] / 1e8:,.0f}억원)"
+            else:
+                ni = c[0]
+    if ni is None and not why:
+        why = "최근 네 분기의 지배주주 순이익을 모두 찾지 못했습니다"
+    return {"d": day, "cap": cap, "q": p, "ni": ni, "eq": eq, **({"why": why} if why else {})}
+
+
 # ---------- 실행 ----------
 def load(f, d):
     try:
@@ -465,7 +552,8 @@ def update(api, code, arc, now):
             a["raw"] = {}
         a["fs"] = fs
     for p in [p for p in sorted(have) if p >= qadd(last, -NQ - 3)]:
-        if (a["raw"].get(p) or {}).get("seen") == have[p]:
+        got = a["raw"].get(p) or {}
+        if got.get("seen") == have[p] and (p != last or "bs" in got or not got.get("rows")):
             continue
         s = statement(api, a["corp"], p, a["fs"])
         # 공시 직후에는 숫자 자료가 아직 없거나 옛 접수번호일 수 있다 → seen 을 적지 않아 다음에 다시 받는다
@@ -539,6 +627,11 @@ def run(args=()):
             save(RAW, arc)
     if stop:
         bad.append("중단: " + stop[0])
+    try:
+        day, cap = caps(now)
+    except (requests.RequestException, ValueError, KeyError) as e:
+        day, cap = "", {}
+        bad.insert(0, f"시가총액: {type(e).__name__} (PER·PBR 을 비움)")
     out, book = [], []
     for c, n in firms.items():
         a = arc.get(c, {})
@@ -555,7 +648,8 @@ def run(args=()):
         out.append({"c": c, "n": n, **({"pin": 1} if c in pin else {}), **({"ofs": 1} if a.get("fs") == "OFS" else {}),
                     "q": qs, "v": {k: [rows[p][0][k] for p in qs] for k in ITEMS},
                     "note": {p: rows[p][1] for p in qs if rows[p][1]}, "ann": {p: a["ann"][p] for p in qs if p in a["ann"]},
-                    "no": {p: a["raw"][p]["no"] for p in qs if a["raw"].get(p, {}).get("no")}, "px": a["px"]})
+                    "no": {p: a["raw"][p]["no"] for p in qs if a["raw"].get(p, {}).get("no")}, "px": a["px"],
+                    **({"val": worth(a, cap[c[:5]], day)} if c[:5] in cap else {})})
     with open(CSV, "w", newline="", encoding="utf-8-sig") as f:
         w = csv.writer(f)
         w.writerow(["종목코드", "기업", "분기", *(NAMES[k] + "(원)" for k in ITEMS), "잠정실적 발표일", "비고"])
@@ -594,9 +688,15 @@ def run(args=()):
         except Exception as e:
             print(f"  [warn] bull_dart 브리핑: {type(e).__name__} {e}")
     hole = [f["n"] for f in out if None in [f["v"][k][-1] for k in ("rev", "op", "pre", "net")]]
+    V = [(f["n"], f.get("val") or {}) for f in out]
+    no = [n for n, v in V if v.get("ni") is None or v.get("eq") is None]
+    if "--table" in args:
+        for n, v in V:
+            x = lambda k: f"{v['cap'] / v[k]:.2f}" if v.get(k) else "-"
+            print(f"{n}: PER {x('ni')} PBR {x('eq')}", {k: round(z / 1e8) if k in ("cap", "ni", "eq") and z else z for k, z in v.items()})
     split = sum(f["v"]["cogs"][-1] is None and f["v"]["opex"][-1] is None for f in out)
     print(f"[ok]   bull_dart: {len(out)}/{len(firms)}개 기업, {min(f['q'][0] for f in out)}~{max(f['q'][-1] for f in out)}"
-          + f", 별도 기준 {sum('ofs' in f for f in out)}개, 비용을 못 나눈 곳 {split}개"
+          + f", 별도 기준 {sum('ofs' in f for f in out)}개, 비용을 못 나눈 곳 {split}개, PER·PBR 을 못 구한 곳 {len(no)}개 {no[:8]}"
           + (f", 최근 분기에 빈칸 있는 곳 {len(hole)}개 {hole[:8]}" if hole else "") + ("" if wrote else ", 새 값 없음"))
     return True
 

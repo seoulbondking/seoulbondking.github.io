@@ -5,6 +5,7 @@ const CSS=`
 .dt{container-type:inline-size;font-variant-numeric:tabular-nums}.dt .body{display:grid;gap:14px}.dt .card{margin:0}.dt .two{display:grid;gap:14px}.dt .kp{display:grid;gap:14px;grid-template-columns:repeat(3,minmax(0,1fr))}
 .dt h3{font-size:15px;color:var(--head)}.dt .top{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.dt .top p{color:var(--mute);font-size:13px;display:flex;flex-wrap:wrap;gap:0 12px}.dt .mode button:disabled{opacity:.4;cursor:not-allowed}
 .dt .kp h3{color:var(--mute);font-weight:400;font-size:13px}.dt .kp .big{font-size:25px;font-weight:700;line-height:1.3;color:var(--head);display:block}.dt .kp p{font-size:13px;color:var(--mute);display:flex;flex-wrap:wrap;gap:0 12px;justify-content:space-between}.dt .kp p b{font-size:14.5px}
+.dt .vg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 28px;margin-top:6px}.dt .vg h4{color:var(--mute);font-weight:400;font-size:13px}.dt .vg .big{font-size:22px;font-weight:700;line-height:1.35;color:var(--head)}.dt .vg p{font-size:13px;color:var(--mute)}
 .dt .hd{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center}.dt .hd>:nth-child(2){margin-left:auto}.dt .hd .k{display:flex;flex-wrap:wrap;gap:2px 14px;font-size:13px}.dt .k i{display:inline-block;width:14px;border-top:3px solid;vertical-align:middle;margin-right:6px}
 .dt .ch{position:relative;height:300px;margin-top:8px}.dt .ch svg{position:absolute;inset:0;width:100%;height:100%}.dt svg text{font-size:12px;fill:var(--mute)}.dt svg text.v{font-weight:700;font-size:13px;paint-order:stroke;stroke:var(--card);stroke-width:3px}
 .dt .pick{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.dt .pick button{min-height:34px;padding:3px 12px;border:1px solid var(--line);border-radius:17px;background:var(--card);font-size:13px;color:var(--mute)}.dt .pick [aria-pressed=true]{color:var(--ink);font-weight:700;border-color:var(--c);box-shadow:inset 0 0 0 1px var(--c)}.dt .pick button:disabled{opacity:.45;cursor:not-allowed}
@@ -13,7 +14,7 @@ const CSS=`
 .dt table{margin-top:6px}.dt .ftab th,.dt .ftab td{padding:5px 5px}.dt tbody th{font-weight:400}.dt .ftab .sum>*{font-weight:700;background:var(--soft)}.dt .nt{font-size:12.5px;color:var(--mute);margin-top:6px;line-height:1.5}
 .dt dialog{margin:0 0 0 auto;height:100vh;max-height:none;width:min(440px,100vw);border:0;border-left:1px solid var(--line);padding:20px 22px;background:var(--card);color:inherit;overflow:auto}.dt dialog::backdrop{background:rgba(10,10,10,.35)}.dt dialog section{border-top:1px solid var(--line);padding:12px 0}.dt dialog .hd+section{margin-top:14px}.dt dialog section b{display:block;font-size:18px}.dt dialog section p{color:var(--mute);font-size:13.5px}
 @container(min-width:960px){.dt .two{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@container(max-width:600px){.dt .kp{grid-template-columns:minmax(0,1fr)}.dt .kp .card{padding:12px 16px}.dt td:nth-child(3),.dt td:nth-child(5),.dt th:nth-child(3),.dt th:nth-child(5){display:none}}
+@container(max-width:600px){.dt .kp{grid-template-columns:minmax(0,1fr)}.dt .kp .card{padding:12px 16px}.dt .vg{gap:10px 14px}.dt .vg .big{font-size:19px}.dt .vg p{font-size:12.5px}.dt td:nth-child(3),.dt td:nth-child(5),.dt th:nth-child(3),.dt th:nth-child(5){display:none}}
 @media(max-width:760px){.dt .pick button{min-height:44px;border-radius:22px}.dt .top select{min-height:44px}}
 `;
 const NM={rev:'매출',cogs:'매출원가',sga:'판관비',opex:'영업비용',op:'영업이익',pre:'세전이익',net:'순이익'},COL=['var(--act)','var(--fr)','var(--ink)'];
@@ -51,6 +52,12 @@ window.dartView=(root,D,f,H)=>{
  const kp=el('div','kp');
  for(const k of ['rev','op','net']){const c=el('section','card'),p=el('p'),[t,s]=chg(V(k),Y(k)),r=has(V(k))&&V('rev')?V(k)/V('rev'):null;
   p.append(el('span','','1년 전 '+amt(Y(k))+(k==='rev'?'':', '+(k==='op'?'영업이익률 ':'순이익률 ')+pct(r))),el('b',cls(s),t));c.append(el('h3','',NM[k]),el('span','big',amt(V(k))),p);kp.append(c)}
+ /* 주가 수준. 고른 분기와 상관없이 늘 최근 종가 기준 */
+ const z=f.val,vc=el('section','card vl');
+ if(z){const times=x=>(x<10?x.toFixed(2):x<1000?x.toFixed(1):Math.round(x).toLocaleString())+'배',vh=el('div','hd'),vg=el('div','vg');
+  vh.append(el('h3','','주가 수준'),el('span','nt',z.d.replaceAll('-','.')+' 종가 기준'));
+  for(const [n,v,s] of [['PER',!has(z.ni)?'–':z.ni<=0?'적자':times(z.cap/z.ni),has(z.ni)?'최근 네 분기 순이익 '+amt(z.ni):z.why],['PBR',!has(z.eq)?'–':z.eq<=0?'자본잠식':times(z.cap/z.eq),has(z.eq)?'자본 '+amt(z.eq):'자본을 찾지 못했습니다'],['시가총액',amt(z.cap),'우선주 포함']]){const b=el('div');b.append(el('h4','',n),el('span','big',v),el('p','',s));vg.append(b)}
+  vc.append(vh,vg,el('p','nt','PER은 시가총액을 최근 네 분기('+lab(f.q[f.q.indexOf(z.q)-3])+'~'+lab(z.q)+') 순이익으로, PBR은 '+lab(z.q)+' 말 자본으로 나눈 값입니다. 순이익과 자본은 '+(f.ofs?'별도 재무제표 기준입니다.':'지배주주 몫입니다.')+' 증권사 자료와는 주식 수를 세는 법이 달라 조금 다를 수 있습니다.'))}
  /* 트렌드 */
  const tr=el('section','card tr'),hd=el('div','hd'),key=el('div','k'),ch=el('div','ch'),pk=el('div','pick');pk.setAttribute('role','group');pk.setAttribute('aria-label','그래프에 겹칠 지표');
  const avail=Object.keys(NM).filter(k=>f.v[k].some(has));let M=st.m.filter(k=>avail.includes(k));if(!M.length)M=['op'];
@@ -108,5 +115,5 @@ window.dartView=(root,D,f,H)=>{
     if(j<bars.length-1)s.append(sv('line',{x1:cx+z/2,x2:cx+bw-z/2,y1:Yv(c),y2:Yv(c),stroke:'var(--mute)','stroke-dasharray':'2 3'}));
     s.append(sv('text',{class:'v',x:cx,y:dn?y0+h+15:y0-7,'text-anchor':'middle',style:'fill:'+k},x),sv('text',{x:cx,y:H-6,'text-anchor':'middle',style:W<420?'font-size:11px':''},n))})})
  }else wf.append(el('p','nt','매출원가·판관비(또는 영업비용)와 영업이익이 이번 분기와 1년 전에 모두 있어야 나눌 수 있어요. 비어 있는 이유는 손익계산서 아래에 적었습니다.'));
- const a=el('div','two'),c=el('div','two'),bd=el('div','body');a.append(tr,br);c.append(pl,wf);bd.append(top,kp,a,c,el('p','nt',D.made+' 수집'));w.append(bd);root.replaceChildren(w)}
+ const a=el('div','two'),c=el('div','two'),bd=el('div','body');a.append(tr,br);c.append(pl,wf);bd.append(top,kp,...(z?[vc]:[]),a,c,el('p','nt',D.made+' 수집'));w.append(bd);root.replaceChildren(w)}
 }

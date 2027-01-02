@@ -124,6 +124,7 @@ KOSIS 의 2020=100 표가 삭제됐다(err 21). yaml 의 `base` 가 아카이브
   RS 와 수급을 함께 본 과거 성과는 `python tools/bull_rs_flow.py 폴더`, 지금 조건에 맞는 기업 표는 `--now`. 둘 다 JM PC 의 수급 보관분(`data/bull_hist.json.gz`·`bull_flow.json`)이 있어야 한다
   섹터는 Bull Box 기업 목록이 먼저고, 나머지는 `tools/bull_sector.py` 가 업종·주요제품 낱말로 정한다
 - Bull Box 자료 갱신(하루 세 번): 프로젝트 공유 폴더의 `sector-site/update_box.py` 가 텔레그램 새 글·섹터 요약·언급 순위를 만들어 `docs/bullbox/` 의 `data.enc`·`buzz.enc`·`earn.enc` 를 PR 로 올린다. `data_old.enc`·`buzz_old.enc` 는 지난 글이고 주 1회만 바뀐다. 모두 손으로 고치지 않는다
+- 많이 언급된 종목(#buzz)에서 종목을 누르면 기업 화면(#co=이름)이 열린다. Bull Box 기업 목록에 없는 종목은 `stock()` 이 간단한 상세(업종·주가·RS·실적 전망·언급 글)를 그린다. 그 주가는 프로젝트 공유 폴더 `sector-site/bars.py` 가 `bull_all.py` 의 시세로 만든 `docs/bullbox/bars.enc`·`bars_old.enc`(주 1회)이고, 위 갱신에 함께 돈다. 수급과 실적 탭은 `tools/bull_codes.json` 에 있는 기업만 나온다
 - 실적 전망(#earn, 기업 화면 '실적' 탭 아래쪽의 '실적과 전망'): 텔레그램에 올라온 증권사 보고서 PDF 표·요약 글·실적 공시 알림을 프로젝트 공유 폴더 `earnings/earn.py` 가 읽어 `docs/bullbox/earn.enc` 로 만든다. 위 갱신에 함께 돌고, 잘못 읽은 숫자는 `earnings/manual.json` 에 적어 고친다
 - 기업 화면의 '실적' 탭(#co=이름&fin): `tools/bull_dart.py` 가 전자공시 API 로 `tools/bull_codes.json` 의 기업 전부(관심 기업은 `tools/bull_dart.json`)를 받아 `docs/data/bull_dart.enc` 로 만든다(`bull_flow.py` 맨 끝에서 부른다, `.env` 의 `DART_API_KEY`). 숫자 대조는 `--table --nobrief`. 화면은 `docs/bullbox/dart.js`.
   4분기는 1년 전체에서 9월 누적을 뺀 값이다. 지난해 숫자는 이듬해 보고서에 실린 고친 값을 쓰되, 1년 전체와 9월 누적 중 한쪽만 고쳐졌으면 `fourth()` 가 같은 기준끼리 고르고, 가릴 수 없으면 비운다(섞으면 크게 틀린다). 매출에서 비용을 뺀 값이 영업이익과 안 맞으면 비용 칸을 비운다

@@ -38,8 +38,8 @@ const st={p:'',m:['op'],px:true};
 window.dartView=(root,D,f,H)=>{
  const {el,btn,link,sv}=H;
  if(!document.getElementById('dtcss')){const s=el('style','',CSS);s.id='dtcss';document.head.append(s)}
- const ok=f.q.slice(-8).filter(p=>has(f.v.op[f.q.indexOf(p)])||has(f.v.rev[f.q.indexOf(p)]));if(!ok.length){root.replaceChildren(el('p','stat','DART에서 받은 분기 실적이 없습니다.'));return}
- if(!ok.includes(st.p))st.p=ok.at(-1);const PX=!D.days?f.px:D.days.map((d,j)=>[d,f.px[j]]).filter(a=>has(a[1])),again=sel=>{dartView(root,D,f,H);root.querySelector(sel)?.focus()};
+ const val=p=>['rev','op','net'].some(k=>has(f.v[k][f.q.indexOf(p)])),ok=f.q.slice(-8).filter(p=>val(p)||(f.note[p]||[]).some(x=>x.includes('확정할 수 없어')));if(!ok.some(val)){root.replaceChildren(el('p','stat','DART에서 받은 분기 실적이 없습니다.'));return}
+ if(!ok.includes(st.p))st.p=ok.filter(val).at(-1);const PX=!D.days?f.px:D.days.map((d,j)=>[d,f.px[j]]).filter(a=>has(a[1])),again=sel=>{dartView(root,D,f,H);root.querySelector(sel)?.focus()};
  const i=f.q.indexOf(st.p),V=k=>f.v[k][i],Y=k=>f.v[k][i-4],w=el('div','dt');
  /* 기간 */
  const top=el('div','top'),[y,q]=P(st.p),ys=[...new Set(ok.map(p=>P(p)[0]))],sel=el('select');sel.setAttribute('aria-label','연도');

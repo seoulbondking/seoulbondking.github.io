@@ -18,8 +18,8 @@ bull_flow.py 가 맨 끝에 부른다. 따로 돌릴 때:
 - 연결 재무제표. 자회사가 없어 연결을 내지 않는 회사만 별도 재무제표를 쓰고 화면에 '별도 기준'이라고 적는다. 모든 값은 그 분기 석 달치다.
 - 1~3분기는 보고서의 석 달 값. 이듬해 같은 분기 보고서에 실린 지난해 값이 있으면 그것을 쓴다(고친 숫자).
 - 4분기 = 1년 전체 - 9월까지 누적. 둘 다 가장 나중 보고서에 적힌 값.
-  한쪽만 나중에 고쳤으면(사업 분할·중단사업 등) 둘 다 처음 공시한 값을 쓴다. 섞으면 삼성바이오로직스
-  2024Q4 매출이 1.26조 대신 2,063억이 되는 식으로 크게 틀린다 (2027-01-02, 51개 분기에서 확인).
+  한쪽만 나중에 고쳤으면(사업 분할·중단사업 등) 섞이지 않게 고른다. 섞으면 삼성바이오로직스 2024Q4 매출이
+  1.26조 대신 2,063억이 되는 식으로 크게 틀린다. 고르는 법은 fourth() (2027-01-02, 51개 분기에서 확인).
 - 영업이익 위의 비용 줄이 여럿이면(연구개발비·대손상각비 등) 판관비에 더하고, 더한 줄을 화면에 적는다.
 - 매출 - 비용 = 영업이익이 안 맞으면 비용 칸을 비우고 이유를 적는다.
 """
@@ -230,22 +230,46 @@ def pick(rows, k, field):
     return None
 
 
-SIDE = re.compile(r"연구|개발비|대손|손상|판매비|관리비|물류|운반|서비스비|광고|기타영업|기타수익|기타비용|기타이익|기타손실|지분법|관계기업|보증|로열티|수출|영업외비용을제외|매출원가를제외한")
+SIDE = re.compile(r"연구|개발비|대손|손상|판매비|관리비|물류|운반|서비스비|광고|기타영업|기타수익|기타비용|기타이익|기타손실|지분법|관계기업|보증|로열티|수출|매출원가를제외한")
+NOSIDE = re.compile(r"자본변동|영업외")
 
 
-def side(rows, field, used, gap, tol):
-    """차이(gap)를 정확히 메우는 비용 줄들 [이름...]. 줄 순서는 손익계산서 순서가 아닐 수 있어 쓰지 않는다."""
+def side(rows, field, used, gap, tol, sign):
+    """차이(gap)를 메우는 비용 줄들 [이름...]. 줄 순서는 손익계산서 순서가 아닐 수 있어 쓰지 않는다.
+    줄 수가 가장 적은 것, 그중 차이가 가장 작은 것을 고른다. sign 은 금액의 부호를 읽는 법."""
     c = []
     for r in rows:
         n, v = clean(r["account_nm"]), won(r[field])
-        if v and SIDE.search(n) and not any(r is u for u in used):
-            # 수익·이익 줄은 비용을 줄인다. '손익' 줄은 부호가 이미 이익 기준이다
-            c.append((n, -v if re.search(r"수익|이익|손익", n) else abs(v)))
+        if v and SIDE.search(n) and not NOSIDE.search(n) and not any(r is u for u in used):
+            # 수익·이익·환입 줄은 비용을 줄인다. '손익' 줄은 부호가 이미 이익 기준이다
+            c.append((n, -v if re.search(r"수익|이익|손익", n) or ("환입" in n and v > 0) else sign(v)))
     for k in range(1, 5):
-        for g in combinations(c[:14], k):
-            if abs(sum(v for _, v in g) - gap) <= tol:
-                return [n for n, _ in g]
+        g = min(combinations(c[:14], k), key=lambda g: abs(sum(v for _, v in g) - gap), default=None)
+        if g and abs(sum(v for _, v in g) - gap) <= tol:
+            return [n for n, _ in g]
     return None
+
+
+def split(rows, field, at, v, left, tol, sign):
+    """영업비용 전체(left)를 매출원가와 판관비로 나눈다. 안 맞으면 None."""
+    cogs, sga, opex = (None if v[k] is None else sign(v[k]) for k in ("cogs", "sga", "opex"))
+    used = [r for r in at.values() if r]
+    if opex is not None and cogs is None and abs(left - opex) <= tol:
+        return {"opex": opex}
+    if cogs is not None and abs(left - cogs) <= tol:
+        return {"opex": cogs}                            # '매출원가' 줄이 사실은 영업비용 전체
+    base, add = left - (cogs or 0), None                 # 판관비가 되어야 할 금액
+    if sga is not None:
+        if abs(base - sga) <= tol:
+            add = []
+        else:
+            add = side(rows, field, used, base - sga, tol, sign)
+            add = add and [clean(at["sga"]["account_nm"])] + add
+    if add is None:
+        add = side(rows, field, used, base, tol, sign)
+    if add is None:
+        return None
+    return {"opex": base} if cogs is None else {"cogs": cogs, "sga": base, "add": add if len(add) > 1 else []}
 
 
 def col(rows, field):
@@ -266,28 +290,14 @@ def col(rows, field):
     if rev is None or op is None:
         return o
     tol = max(2_000_000, abs(rev) // 1_000_000)          # 반올림 차이만 허용
-    cogs, sga, opex = (None if v[k] is None else abs(v[k]) for k in ("cogs", "sga", "opex"))
-    used = [r for r in at.values() if r]
-    left = rev - op                                      # 영업비용 전체
-    if opex is not None and cogs is None and abs(left - opex) <= tol:
-        o["opex"] = opex
-    elif cogs is not None and abs(left - cogs) <= tol:
-        o["opex"] = cogs                                 # '매출원가' 줄이 사실은 영업비용 전체
-    else:
-        base = left - (cogs or 0)                        # 판관비가 되어야 할 금액
-        add = [] if sga is not None and abs(base - sga) <= tol else None
-        if add is None and sga is not None:
-            add = side(rows, field, used, base - sga, tol)
-            add = add and ["판매비와관리비"] + add
-        if add is None:
-            add = side(rows, field, used, base, tol)
-        if add is None:
-            o["why"] = ("매출에서 매출원가와 판관비를 빼도 영업이익과 맞지 않아 두 칸을 비웠습니다" if cogs is not None
-                        else "매출에서 영업비용을 빼도 영업이익과 맞지 않아 비웠습니다")
-        elif cogs is None:
-            o["opex"] = base
-        else:
-            o.update(cogs=cogs, sga=base, add=add if len(add) > 1 else [])
+    # 환입으로 비용이 음수인 회사가 있어 공시 부호 그대로 먼저 맞춰 보고, 안 맞으면 크기만 쓴다(비용을 음수로 적는 회사)
+    for sign in (int, abs):
+        got = split(rows, field, at, v, rev - op, tol, sign)
+        if got:
+            o.update(got)
+            return o
+    o["why"] = ("매출에서 매출원가와 판관비를 빼도 영업이익과 맞지 않아 두 칸을 비웠습니다" if v["cogs"] is not None
+                else "매출에서 영업비용을 빼도 영업이익과 맞지 않아 비웠습니다")
     return o
 
 
@@ -295,6 +305,58 @@ def moved(a, b):
     """두 보고서의 같은 기간 값이 달라졌는지. 반올림·사소한 정정은 무시한다."""
     return any(a[k] is not None and b[k] is not None and abs(a[k] - b[k]) > max(1e8, abs(a[k]) * 0.001)
                for k in ("rev", "op", "pre", "net"))
+
+
+def less(fy, nine):
+    """4분기 = 1년 전체 - 9월 누적. 비용 구분이 서로 다르면 비용 칸을 비우고 why 에 이유를 적는다."""
+    o = {k: fy[k] - nine[k] if None not in (fy[k], nine[k]) else None for k in ITEMS}
+    o.update(why=fy["why"] or nine["why"], add=fy["add"] or nine["add"])
+    if o["why"] or (o["opex"] is None and None in (o["cogs"], o["sga"])):
+        o.update(cogs=None, sga=None, opex=None, why=o["why"] or "1년 전체와 9월 누적의 비용 구분이 달라 비웠습니다")
+    return o
+
+
+def sane(o):
+    """기준이 섞인 뺄셈에서 나오는, 있을 수 없는 숫자가 없는지."""
+    return not (any(o[k] is not None and o[k] < 0 for k in ("rev", "cogs", "sga", "opex"))
+                or (None not in (o["rev"], o["op"]) and o["op"] > o["rev"]))
+
+
+def fourth(fy, first, nine, nine0, final):
+    """4분기 숫자와 이유. first·nine0 은 그해 보고서의 처음 값, final 은 이듬해 사업보고서가 나왔는지.
+
+    두 값이 같은 기준일 때만 뺄 수 있다. 고쳐지는 순서는 9월 누적(처음) → 1년 전체(처음) → 9월 누적(고침) → 1년 전체(고침).
+    - 1년 전체만 고쳐짐: 처음 값끼리.
+    - 9월 누적만 고쳐짐: 이듬해 사업보고서에서도 1년 전체가 그대로면 처음부터 새 기준이었으므로 최신 값끼리.
+      이듬해 사업보고서가 아직 없으면 알 수 없다. 한쪽만 말이 되면 그것을 쓰고, 아니면 차이 나는 칸을 비운다.
+    - 둘 다 고쳐졌는데 4분기 매출만 크게 달라짐: 고친 기준이 서로 다르다. 처음 값끼리.
+    """
+    new = less(fy, nine)
+    if not first or not nine0:
+        return new, ["처음 보고서가 하나 없어 고친 값과 섞였을 수 있습니다"] if final and bool(first) != bool(nine0) else []
+    old, a, b = less(first, nine0), moved(fy, first), moved(nine, nine0)
+    if not a and not b:
+        return new, []
+    OLD, NEW = (old, ["1년 전체와 9월 누적의 고친 기준이 달라, 둘 다 처음 공시한 값으로 구했습니다"]), (new, ["회사가 나중에 고친 숫자로 구했습니다"])
+    if b and not a and not final:
+        if sane(old) != sane(new):
+            return OLD if sane(old) else NEW
+        out = dict(new)
+        off = [k for k in ("rev", "op", "pre", "net") if None not in (old[k], new[k])
+               and abs(old[k] - new[k]) > max(1e8, abs(new[k]) * 0.01)]
+        if not off:
+            return NEW
+        for k in off:
+            out[k] = None
+        if "rev" in off or "op" in off:
+            out.update(cogs=None, sga=None, opex=None, why="", add=[])
+        return out, ["회사가 9월 누적을 나중에 고쳐 4분기를 확정할 수 없어 비웠습니다(" + ", ".join(
+            f"{NAMES[k]} {old[k] / 1e8:,.0f}억원 또는 {new[k] / 1e8:,.0f}억원" for k in off) + "). 다음 사업보고서가 나오면 채워집니다"]
+    pick_old = a and not b
+    if a and b and all(x["rev"] and x["rev"] > 0 for x in (old, new, nine, nine0)):
+        pick_old = abs(new["rev"] / old["rev"] - nine["rev"] / nine0["rev"]) > 0.1
+    one, two = (OLD, NEW) if pick_old else (NEW, OLD)
+    return two if sane(two[0]) and not sane(one[0]) else one
 
 
 def rep(raw, p):
@@ -351,18 +413,13 @@ def quarter(raw, p):
         nine, nine0 = latest(rep(raw, qstr(y, 3)), rep(raw, qstr(y + 1, 3)), ("thstrm_add_amount",), ("frmtrm_add_amount",))
         if not fy or not nine:
             return blank, ["이 해 사업보고서가 없습니다" if not own else "1년 전체나 9월까지 누적이 없어 4분기를 구하지 못했습니다"]
-        both = first and nine0
-        if both and moved(fy, first) != moved(nine, nine0):
-            fy, nine = first, nine0
-            note.append("1년 전체와 9월 누적 중 한쪽만 나중에 고쳐져서, 둘 다 처음 공시한 값으로 구했습니다")
-        elif not both and (nxt or rep(raw, qstr(y + 1, 3))) and bool(first) != bool(nine0):
-            note.append("처음 보고서가 하나 없어 고친 값과 섞였을 수 있습니다")
-        add = fy["add"] or nine["add"]
-        out = {k: fy[k] - nine[k] if fy[k] is not None and nine[k] is not None else None for k in ITEMS}
-        why = fy["why"] or nine["why"]
-        if why or (out["opex"] is None and (out["cogs"] is None or out["sga"] is None)):
+        out, more = fourth(fy, first, nine, nine0, bool(nxt))
+        note += more
+        why, add = out.pop("why"), out.pop("add")
+        if any(out[k] is not None and out[k] < 0 for k in ("cogs", "sga", "opex")):
+            # 회사가 연말에 매출원가와 판관비 사이에서 금액을 옮긴 경우
             out.update(cogs=None, sga=None, opex=None)
-            why = why or "1년 전체와 9월 누적의 비용 구분이 달라 비웠습니다"
+            why = "1년 전체의 비용이 9월 누적보다 작아(연말에 분류를 바꾼 경우) 매출원가와 판관비를 비웠습니다"
     if first and q < 4 and first["op"] is not None and out["op"] is not None and abs(first["op"] - out["op"]) > abs(out["op"]) * 0.001:
         note.append(f"회사가 이듬해에 고친 숫자입니다(처음 영업이익 {first['op'] / 1e8:,.0f}억원)")
     if why:
@@ -370,7 +427,7 @@ def quarter(raw, p):
     elif add and out["sga"] is not None:
         note.append("판관비는 " + ", ".join(add) + " 줄을 더한 값입니다")
     gone = [NAMES[k] for k in ("rev", "op", "pre", "net") if out[k] is None]
-    if gone:
+    if gone and not any("확정할 수 없어" in x for x in note):
         note.append("공시에서 찾지 못한 칸: " + ", ".join(gone))
     return out, note
 

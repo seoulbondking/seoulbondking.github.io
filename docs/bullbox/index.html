@@ -216,7 +216,7 @@ function feed(title,match,kindOn,all){
  for(const e of [kind,ch])e.addEventListener('change',()=>{shown=20;draw()});
  ctl.append(kind,ch);s.append(el('h3','',title),ctl,st,list,act);st.textContent='메시지를 불러오는 중입니다.';
  ready.then(draw,()=>{st.textContent='메시지를 불러오지 못했습니다. 새로고침해 주세요.'});return s}
-const GROUP=[['시장',['market','credit','capital']],['기술',['semis','ai','robot','security']],['산업·에너지',['power','battery','solar','defense','resources','build']],['소비·헬스케어',['consumer','bio']]];
+const GROUP=[['시장',['market','credit']],['기술',['semis','ai','robot','security']],['산업·에너지',['power','battery','solar','defense','resources','build']],['소비·헬스케어',['consumer','bio']],['기타',['capital']]];
 let mode='sum',cur='market';
 const mark=id=>{for(const a of $('nav').querySelectorAll('a')){const on=a.hash==='#'+id;if(on){a.setAttribute('aria-current','page');const n=$('nav');n.scrollLeft=a.offsetLeft-(n.clientWidth-a.offsetWidth)/2}else a.removeAttribute('aria-current')}};
 const card=(t,c='')=>{const d=el('section','card '+c);if(t)d.append(el('h3','',t));return d};

@@ -1,7 +1,7 @@
 """DART 실적 브리핑: 이익이 왜 달라졌는지 뉴스에서 찾아 확인한 것만 남긴다.
 
 숫자는 bull_dart.py 가 계산해 넘기고, AI(claude 명령)는 뉴스를 찾아 이유를 풀어 쓰기만 한다.
-최근 분기는 bull_dart.py 가 알아서 채운다. 지난 분기는 직접:
+관심 기업(tools/bull_dart.json)의 최근 분기는 bull_dart.py 가 알아서 채운다. 지난 분기는 직접:
     python tools/bull_dart_brief.py 삼성전자 2026Q1
     python tools/bull_dart_brief.py --past          # 최근 8개 분기 중 없는 것 전부 (한 건에 1~3분)
 
@@ -280,9 +280,9 @@ def ready(f, p):
 
 
 def fill(firms, log=print):
-    """기업마다 최근 분기 브리핑이 없거나 보고서가 바뀌었으면 만든다."""
+    """관심 기업마다 최근 분기 브리핑이 없거나 보고서가 바뀌었으면 만든다."""
     hand = [(f, p) for f in firms for p in f["q"][-8:] if draft(f["c"], p)[0] and ready(f, p) and due(f, p)]
-    todo = [(f, f["q"][-1]) for f in firms if not draft(f["c"], f["q"][-1])[0] and ready(f, f["q"][-1]) and due(f, f["q"][-1])][:PER_RUN]
+    todo = [(f, f["q"][-1]) for f in firms if f.get("pin") and not draft(f["c"], f["q"][-1])[0] and ready(f, f["q"][-1]) and due(f, f["q"][-1])][:PER_RUN]
     if todo and not shutil.which("claude"):
         log("  [warn] 브리핑: claude 명령이 없어 새로 찾지 못합니다 (Claude Code 설치와 로그인 필요)")
         todo = []
@@ -308,16 +308,17 @@ def main(args):
     global PER_RUN
     arc = bull_dart.load(bull_dart.RAW, {})
     firms = []
-    for c, n in json.loads(bull_dart.FIRMS.read_text(encoding="utf-8")).items():
+    pin = json.loads(bull_dart.FIRMS.read_text(encoding="utf-8"))
+    for c, n in {**json.loads(bull_dart.CODES.read_text(encoding="utf-8")), **pin}.items():
         if c not in arc or not arc[c].get("last"):
             continue
         a = arc[c]
         qs = [bull_dart.qadd(a["last"], i - bull_dart.NQ + 1) for i in range(bull_dart.NQ)]
         rows = [bull_dart.quarter(a["raw"], p)[0] for p in qs]
-        firms.append({"c": c, "n": n, "q": qs, "v": {k: [r[k] for r in rows] for k in bull_dart.ITEMS},
+        firms.append({"c": c, "n": n, "pin": c in pin, "q": qs, "v": {k: [r[k] for r in rows] for k in bull_dart.ITEMS},
                       "ann": a["ann"], "no": {p: a["raw"].get(p, {}).get("no", "") for p in qs}})
     if args == ["--past"]:
-        todo = [(f, p) for f in firms for p in reversed(f["q"][-8:]) if ready(f, p) and due(f, p)]
+        todo = [(f, p) for f in firms if f["pin"] for p in reversed(f["q"][-8:]) if ready(f, p) and due(f, p)]
     else:
         todo = [(f, args[1]) for f in firms if len(args) == 2 and f["n"] == args[0] and args[1] in f["q"][-8:] and ready(f, args[1])]
     if not todo:

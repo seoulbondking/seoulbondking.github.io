@@ -1,0 +1,244 @@
+{
+ "066570": {
+  "2026Q3": {
+   "reasons": [
+    {
+     "dir": "up",
+     "text": "TV 사업이 올레드 같은 프리미엄 제품과 신흥시장에서 더 많이 팔며 크게 좋아졌어요.",
+     "words": [
+      "올레드",
+      "프리미엄",
+      "신흥시장"
+     ],
+     "url": "https://www.inews24.com/view/2020093",
+     "outlet": "아이뉴스24"
+    },
+    {
+     "dir": "up",
+     "text": "이미 따 둔 전장 수주가 매출로 잡히고 차량용 인포테인먼트 사업도 커졌어요.",
+     "words": [
+      "전장",
+      "수주",
+      "인포테인먼트"
+     ],
+     "url": "https://www.inews24.com/view/2020093",
+     "outlet": "아이뉴스24"
+    },
+    {
+     "dir": "down",
+     "text": "냉난방공조는 신사업 수주에 대응하느라 비용이 늘어 수익성이 나빠졌어요.",
+     "words": [
+      "공조",
+      "신사업",
+      "수익성"
+     ],
+     "url": "https://www.inews24.com/view/2020093",
+     "outlet": "아이뉴스24"
+    }
+   ],
+   "next": {
+    "dir": "none",
+    "text": "중동 전쟁으로 늘어난 물류비가 언제 안정되는지 확인해 보세요.",
+    "words": [
+     "물류비",
+     "중동 전쟁"
+    ],
+    "url": "https://www.inews24.com/view/2020093",
+    "outlet": "아이뉴스24"
+   }
+  }
+ },
+ "005930": {
+  "2026Q3": {
+   "reasons": [
+    {
+     "dir": "up",
+     "text": "AI 서버에 들어가는 HBM4와 SSD가 많이 팔려 메모리가 역대 최대 실적을 냈어요.",
+     "words": [
+      "HBM4",
+      "SSD",
+      "메모리"
+     ],
+     "url": "https://khan.co.kr/article/202610290954001",
+     "outlet": "경향신문"
+    },
+    {
+     "dir": "down",
+     "text": "달러와 유로 값이 내려 영업이익이 직전 분기보다 약 10조원 깎이는 효과가 있었어요.",
+     "words": [
+      "달러",
+      "유로",
+      "영업이익"
+     ],
+     "url": "https://news.samsungsemiconductor.com/kr/%EC%82%BC%EC%84%B1%EC%A0%84%EC%9E%90-2026%EB%85%84-3%EB%B6%84%EA%B8%B0-%EC%8B%A4%EC%A0%81-%EB%B0%9C%ED%91%9C/",
+     "outlet": "삼성전자 반도체 뉴스룸"
+    },
+    {
+     "dir": "down",
+     "text": "생활가전은 원자재 값과 물류비용이 올라 이익이 줄었어요.",
+     "words": [
+      "생활가전",
+      "원자재",
+      "물류비용"
+     ],
+     "url": "https://news.samsungsemiconductor.com/kr/%EC%82%BC%EC%84%B1%EC%A0%84%EC%9E%90-2026%EB%85%84-3%EB%B6%84%EA%B8%B0-%EC%8B%A4%EC%A0%81-%EB%B0%9C%ED%91%9C/",
+     "outlet": "삼성전자 반도체 뉴스룸"
+    }
+   ],
+   "next": {
+    "dir": "none",
+    "text": "에이전틱 AI가 이끄는 반도체 수요 강세가 4분기에도 이어지는지 확인해 보세요.",
+    "words": [
+     "에이전틱 AI",
+     "반도체",
+     "수요 강세"
+    ],
+    "url": "https://news.samsungsemiconductor.com/kr/%EC%82%BC%EC%84%B1%EC%A0%84%EC%9E%90-2026%EB%85%84-3%EB%B6%84%EA%B8%B0-%EC%8B%A4%EC%A0%81-%EB%B0%9C%ED%91%9C/",
+    "outlet": "삼성전자 반도체 뉴스룸"
+   }
+  }
+ },
+ "042660": {
+  "2026Q3": {
+   "reasons": [
+    {
+     "dir": "up",
+     "text": "비싼 값에 수주해 둔 LNG운반선이 본격적으로 실적에 잡혀 상선부문 이익이 늘었어요.",
+     "words": [
+      "LNG운반선",
+      "상선부문",
+      "수주"
+     ],
+     "url": "https://dealsite.co.kr/articles/171472",
+     "outlet": "딜사이트"
+    },
+    {
+     "dir": "down",
+     "text": "특수선은 앞으로 생길 공사손실을 충당부채로 미리 잡으면서 적자를 냈어요.",
+     "words": [
+      "특수선",
+      "공사손실",
+      "충당부채"
+     ],
+     "url": "https://zdnet.co.kr/view/?no=20261027145833",
+     "outlet": "지디넷코리아"
+    },
+    {
+     "dir": "down",
+     "text": "외화 관련 손익이 나빠지면서 영업이익이 늘었는데도 순이익은 줄었어요.",
+     "words": [
+      "외화",
+      "순이익"
+     ],
+     "url": "https://www.hankyung.com/article/2026102892876",
+     "outlet": "한국경제"
+    }
+   ],
+   "next": {
+    "dir": "none",
+    "text": "4분기 성과급 지급이 이익을 얼마나 줄이는지 확인해 보세요.",
+    "words": [
+     "4분기",
+     "성과급 지급"
+    ],
+    "url": "https://zdnet.co.kr/view/?no=20261027145833",
+    "outlet": "지디넷코리아"
+   }
+  }
+ },
+ "329180": {
+  "2026Q3": {
+   "reasons": [
+    {
+     "dir": "up",
+     "text": "배값(선가)이 오르고 엔진기계 부문 실적도 함께 좋아졌어요.",
+     "words": [
+      "선가",
+      "엔진기계"
+     ],
+     "url": "https://www.insight.co.kr/news/579523",
+     "outlet": "인사이트"
+    },
+    {
+     "dir": "up",
+     "text": "해양플랜트에서 루야 프로젝트가 진척되고 변경계약 이익 180억원이 더해졌어요.",
+     "words": [
+      "해양플랜트",
+      "루야",
+      "변경계약"
+     ],
+     "url": "https://biz.newdaily.co.kr/site/data/html/2026/10/28/2026102800302.html",
+     "outlet": "뉴데일리경제"
+    },
+    {
+     "dir": "down",
+     "text": "외환 관련 손실 4006억원이 잡혀 영업외손실이 커졌고, 그만큼 순이익이 줄었어요.",
+     "words": [
+      "외환",
+      "영업외손실"
+     ],
+     "url": "https://biz.newdaily.co.kr/site/data/html/2026/10/28/2026102800302.html",
+     "outlet": "뉴데일리경제"
+    }
+   ],
+   "next": {
+    "dir": "none",
+    "text": "데이터센터 운영사들과 협의 중인 발전엔진 공급이 계약으로 이어지는지 확인해 보세요.",
+    "words": [
+     "데이터센터",
+     "발전엔진 공급"
+    ],
+    "url": "https://biz.newdaily.co.kr/site/data/html/2026/10/28/2026102800302.html",
+    "outlet": "뉴데일리경제"
+   }
+  }
+ },
+ "035420": {
+  "2026Q3": {
+   "reasons": [
+    {
+     "dir": "down",
+     "text": "컴퓨팅 장비가 새로 들어와 감가상각비가 늘면서 인프라 비용이 29.1% 불었어요.",
+     "words": [
+      "컴퓨팅",
+      "감가상각비",
+      "인프라 비용"
+     ],
+     "url": "https://m.ddaily.co.kr/page/view/2026111210130056027",
+     "outlet": "디지털데일리"
+    },
+    {
+     "dir": "down",
+     "text": "커머스와 오프라인 결제를 키우느라 마케팅비를 1년 전보다 32.3% 더 썼어요.",
+     "words": [
+      "커머스",
+      "오프라인 결제",
+      "마케팅비"
+     ],
+     "url": "https://m.ddaily.co.kr/page/view/2026111210130056027",
+     "outlet": "디지털데일리"
+    },
+    {
+     "dir": "down",
+     "text": "스포츠 중계권에 들인 투자도 이익을 깎았어요.",
+     "words": [
+      "스포츠 중계권",
+      "투자"
+     ],
+     "url": "https://m.ddaily.co.kr/page/view/2026111210130056027",
+     "outlet": "디지털데일리"
+    }
+   ],
+   "next": {
+    "dir": "none",
+    "text": "회사가 안정적으로 지키겠다고 한 이익률 25% 수준이 유지되는지 확인해 보세요.",
+    "words": [
+     "이익률",
+     "25% 수준"
+    ],
+    "url": "https://m.ddaily.co.kr/page/view/2026111210130056027",
+    "outlet": "디지털데일리"
+   }
+  }
+ }
+}

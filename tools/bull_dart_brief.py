@@ -5,10 +5,13 @@
     python tools/bull_dart_brief.py 삼성전자 2026Q1
     python tools/bull_dart_brief.py --past          # 최근 8개 분기 중 없는 것 전부 (한 건에 1~3분)
 
-보관: data/bull_dart_brief.json. 보고서 접수번호가 바뀔 때만 다시 쓴다.
+초안: tools/bull_dart_brief.json {종목코드: {분기: {reasons, next}}}. Claude 에게 부탁해 미리 적어 둔 것.
+      있으면 claude 명령 대신 이것을 쓰고, 똑같이 원문 확인을 거친다. claude 명령이 없는 PC 에서도 된다.
+보관: data/bull_dart_brief.json. 보고서 접수번호나 초안이 바뀔 때만 다시 쓴다.
 
 AI 가 낸 이유는 그대로 믿지 않고 여기서 원문을 열어 확인한다(check). 하나라도 어긋나면 버린다.
 AI 는 인터넷 글을 읽으므로 웹 검색과 웹 읽기 말고는 아무 도구도 주지 않고, 빈 폴더에서 돌린다."""
+import hashlib
 import html
 import ipaddress
 import json
@@ -26,6 +29,7 @@ import requests
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+DRAFT = ROOT / "tools" / "bull_dart_brief.json"
 STORE = ROOT / "data" / "bull_dart_brief.json"
 MODEL = "claude-sonnet-5-6"
 PER_RUN = 2         # 자동 수집 한 번에 쓰는 브리핑 수. 매크로박스 갱신이 너무 늦어지지 않게
@@ -52,6 +56,15 @@ def save(s):
     t = STORE.with_suffix(".tmp")
     t.write_text(json.dumps(s, ensure_ascii=False, indent=1), encoding="utf-8")
     t.replace(STORE)
+
+
+def draft(c, p):
+    """(초안, 그 내용의 지문). 없으면 (None, "")."""
+    try:
+        d = json.loads(DRAFT.read_text(encoding="utf-8")).get(c, {}).get(p)
+    except (OSError, ValueError):
+        d = None
+    return d, hashlib.sha256(json.dumps(d, sort_keys=True).encode()).hexdigest()[:12] if d else ""
 
 
 def eok(v):
@@ -164,13 +177,15 @@ def meta(h, *names):
 
 
 def dated(h, text):
-    """글의 날짜. 기사에 적힌 발행일 표시만 쓰고, 없으면 None."""
+    """글의 날짜. 기사에 적힌 입력일 표시만 쓰고, 없으면 None.
+
+    '발행일'은 보지 않는다. 신문 사이트가 맨 위에 오늘 날짜를 그렇게 적어 두는 곳이 있다(서울파이낸스)."""
     s = meta(h, "article:published_time", "og:article:published_time", "datePublished", "date", "pubdate", "dc.date.issued")
     if not s:
         m = re.search(r"\"datePublished\"\s*:\s*\"([^\"]+)\"", h)
         s = m[1] if m else ""
     if not s:
-        m = re.search(r"(?:입력|등록|승인|발행|작성|기사입력)[^\d]{0,12}(20\d\d\s?[-./년]\s?\d{1,2}\s?[-./월]\s?\d{1,2})", text)
+        m = re.search(r"(?:입력|등록|승인|작성)[^\d]{0,12}(20\d\d\s?[-./년]\s?\d{1,2}\s?[-./월]\s?\d{1,2})", text)
         s = m[1] if m else ""
     m = re.search(r"(20\d\d)\D{0,2}(\d{1,2})\D{0,2}(\d{1,2})", s)
     try:
@@ -220,7 +235,8 @@ def one(f, p, log):
     mine, day = s.setdefault(f["c"], {}), f"{datetime.now(KST):%Y-%m-%d}"
     no = f["no"].get(p, "")
     old = mine.get(p, {})
-    o = ask(prompt(f, p))
+    d, mark = draft(f["c"], p)
+    o = d or ask(prompt(f, p))
     R, drop, span = [], [], window(f, p)
     for r in o["reasons"]:
         g, why = check(r, f, span) if r.get("dir") in ("up", "down") else (None, "방향 없음")
@@ -230,16 +246,16 @@ def one(f, p, log):
             drop.append(why)
     nx, _ = check(o["next"], f, span)
     log(f"  브리핑 {f['n']} {p}: 이유 {len(R)}개" + (f", 확인하지 못해 뺀 것 {len(drop)}개 ({', '.join(drop)})" if drop else ""))
-    if not R and old.get("r"):
+    if not R and old.get("r") and old.get("no") == no:
         return False                                     # 이미 있던 브리핑을 빈 것으로 덮지 않는다
-    mine[p] = {"no": no, "day": day, "n": old.get("n", 0) + 1 if old.get("no") == no else 1, "r": R, "next": nx}
+    mine[p] = {"no": no, "day": day, "n": old.get("n", 0) + 1 if old.get("no") == no else 1, "h": mark, "r": R, "next": nx}
     save(s)
     return bool(R)
 
 
 def due(f, p):
     b = load().get(f["c"], {}).get(p)
-    if not b or b["no"] != f["no"].get(p, ""):
+    if not b or b["no"] != f["no"].get(p, "") or draft(f["c"], p)[1] not in ("", b.get("h", "")):
         return True
     return not b["r"] and b["n"] < TRIES and b["day"] != f"{datetime.now(KST):%Y-%m-%d}"
 
@@ -251,10 +267,12 @@ def ready(f, p):
 
 def fill(firms, log=print):
     """기업마다 최근 분기 브리핑이 없거나 보고서가 바뀌었으면 만든다."""
-    todo = [(f, f["q"][-1]) for f in firms if ready(f, f["q"][-1]) and due(f, f["q"][-1])][:PER_RUN]
+    hand = [(f, p) for f in firms for p in f["q"][-8:] if draft(f["c"], p)[0] and ready(f, p) and due(f, p)]
+    todo = [(f, f["q"][-1]) for f in firms if not draft(f["c"], f["q"][-1])[0] and ready(f, f["q"][-1]) and due(f, f["q"][-1])][:PER_RUN]
     if todo and not shutil.which("claude"):
-        log("  [warn] 브리핑: claude 명령이 없어 건너뜁니다 (Claude Code 설치와 로그인 필요)")
-        return False
+        log("  [warn] 브리핑: claude 명령이 없어 새로 찾지 못합니다 (Claude Code 설치와 로그인 필요)")
+        todo = []
+    todo = hand + todo
     done = False
     for f, p in todo:
         try:

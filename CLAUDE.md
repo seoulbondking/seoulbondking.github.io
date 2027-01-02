@@ -124,7 +124,7 @@ KOSIS 의 2020=100 표가 삭제됐다(err 21). yaml 의 `base` 가 아카이브
   RS 와 수급을 함께 본 과거 성과는 `python tools/bull_rs_flow.py 폴더`, 지금 조건에 맞는 기업 표는 `--now`. 둘 다 JM PC 의 수급 보관분(`data/bull_hist.json.gz`·`bull_flow.json`)이 있어야 한다
   섹터는 Bull Box 기업 목록이 먼저고, 나머지는 `tools/bull_sector.py` 가 업종·주요제품 낱말로 정한다
 - Bull Box 자료 갱신(하루 세 번): 프로젝트 공유 폴더의 `sector-site/update_box.py` 가 텔레그램 새 글·섹터 요약·언급 순위를 만들어 `docs/bullbox/` 의 `data.enc`·`buzz.enc`·`earn.enc` 를 PR 로 올린다. `data_old.enc`·`buzz_old.enc` 는 지난 글이고 주 1회만 바뀐다. 모두 손으로 고치지 않는다
-- 많이 언급된 종목(#buzz)에서 종목을 누르면 기업 화면(#co=이름)이 열린다. Bull Box 기업 목록에 없는 종목은 `stock()` 이 간단한 상세(업종·주가·RS·실적 전망·언급 글)를 그린다. 그 주가는 프로젝트 공유 폴더 `sector-site/bars.py` 가 `bull_all.py` 의 시세로 만든 `docs/bullbox/bars.enc`·`bars_old.enc`(주 1회)이고, 위 갱신에 함께 돈다. 수급과 실적 탭은 `tools/bull_codes.json` 에 있는 기업만 나온다
+- 많이 언급된 종목(#buzz)에서 종목을 누르면 기업 화면(#co=이름)이 열린다. Bull Box 기업 목록에 없는 종목은 `stock()` 이 간단한 상세(업종·주가·RS·실적 전망·언급 글)를 그린다. 그 주가는 프로젝트 공유 폴더 `sector-site/bars.py` 가 `bull_all.py` 의 시세로 만든 `docs/bullbox/bars.enc`·`bars_old.enc`(주 1회)이고, 위 갱신에 함께 돈다. 수급과 실적 탭은 `tools/bull_codes.json` 에 있는 기업만 나온다. 기업 추가 순서: 공유 폴더 `sector-site/firms.py`(섹터·사업 한 줄, 맨 뒤 번호를 위해 `LATER` 에도) → `codes.py` 로 `tools/bull_codes.json` → PC 에서 `bull_update.bat`·`bull_biz.py` → 소개 글
 - 실적 전망(#earn, 기업 화면 '실적' 탭 아래쪽의 '실적과 전망'): 텔레그램에 올라온 증권사 보고서 PDF 표·요약 글·실적 공시 알림을 프로젝트 공유 폴더 `earnings/earn.py` 가 읽어 `docs/bullbox/earn.enc` 로 만든다. 위 갱신에 함께 돌고, 잘못 읽은 숫자는 `earnings/manual.json` 에 적어 고친다
 - 기업 화면의 '실적' 탭(#co=이름&fin): `tools/bull_dart.py` 가 전자공시 API 로 `tools/bull_codes.json` 의 기업 전부(관심 기업은 `tools/bull_dart.json`)를 받아 `docs/data/bull_dart.enc` 로 만든다(`bull_flow.py` 맨 끝에서 부른다, `.env` 의 `DART_API_KEY`). 숫자 대조는 `--table --nobrief`. 화면은 `docs/bullbox/dart.js`.
   4분기는 1년 전체에서 9월 누적을 뺀 값이다. 지난해 숫자는 이듬해 보고서에 실린 고친 값을 쓰되, 1년 전체와 9월 누적 중 한쪽만 고쳐졌으면 `fourth()` 가 같은 기준끼리 고르고, 가릴 수 없으면 비운다(섞으면 크게 틀린다). 매출에서 비용을 뺀 값이 영업이익과 안 맞으면 비용 칸을 비운다
@@ -134,7 +134,7 @@ KOSIS 의 2020=100 표가 삭제됐다(err 21). yaml 의 `base` 가 아카이브
 - 어떤 기업인가(기업 화면 '요약' 탭 맨 위): 소개·제품별 매출 비중. 자동 갱신되지 않는다. `tools/bull_biz.py` 가 PC 에서 공시 '사업의 내용'을 받으면, 프로젝트 공유 폴더 `biz/src/` 의 글(`t/*.txt` 국내, `fo.txt` 해외·비상장)을 고치고 `check.py`(비중을 공시 원문과 대조)·`build.py` 를 돌려 `sector-site/encrypt.py` 로 `docs/bullbox/biz.enc` 를 만든다. 확인 못 한 비중은 비워 둔다. 화면은 `docs/bullbox/biz.js`
 - 추천주(#picks): 날짜가 적힌 글이고 자동 갱신되지 않는다. 원본은 프로젝트 공유 폴더 `sector-site/picks/gen.py` 이고, `sector-site/encrypt.py` 로 `docs/bullbox/picks.enc` 를 만든다. 화면은 매크로 수급과 같은 `docView`
 - 매크로 수급(#macro): 날짜가 적힌 분석 글이고 자동 갱신되지 않는다. 원본은 프로젝트 공유 폴더 `sector-site/macro/gen.py` 이고, `sector-site/encrypt.py` 로 `docs/bullbox/macro.enc` 를 만든다. 숫자는 `tools/bull_market.py`
-- 반도체 밸류체인 그림: 기업별 위치와 설명은 `docs/bullbox/chain.js` 에 있다. 반도체 기업을 추가하면 여기에도 한 줄 넣고 `node tools/bull_chain.js` 로 점검
+- 반도체 밸류체인 그림: 기업별 위치와 설명은 `docs/bullbox/chain.js` 에 있다. 반도체 기업을 추가하면 여기에도 한 줄 넣고 `node tools/bull_chain.js` 로 점검. 맞는 칸이 없는 기업(디스플레이·전자부품 등)은 넣지 않는다
 - 평문 보관분 `data/bull_*` 는 커밋 금지. 주문·잔고 API 는 부르지 않는다
 - Bull Box 비밀번호 설정을 새로 만들면 `PUB`(공개키)도 바꿔야 화면에서 열린다
 

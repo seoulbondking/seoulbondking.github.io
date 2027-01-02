@@ -5,7 +5,7 @@ const boardDay=a=>{const n=a.length;return n>1&&a[n-1]!=null&&a[n-2]?(a[n-1]/a[n
 function boardLine(L){const o=[0];let v=1;for(let i=1;i<L[0].length;i++){const q=L.filter(a=>a[i]!=null&&a[i-1]).map(a=>a[i]/a[i-1]-1);if(q.length)v*=1+q.reduce((x,y)=>x+y,0)/q.length;o.push((v-1)*100)}return o}
 function boardGroups(K,sectors){
  const halt=new Set(K.halt||[]);
- const raw=K.g?K.g.map(([t,f])=>({t,s:'',f:f.map(([n,k,a])=>({n,k,a}))})):sectors.flatMap(s=>s.groups.map(g=>({t:g.t,s:s.name,f:g.f.filter(f=>K.c[f.n]&&!halt.has(f.n)).map(f=>({n:f.n,a:K.c[f.n]}))})));
+ const raw=K.g?K.g.filter(g=>g[0]!=='-').map(([t,f])=>({t,s:'',f:f.map(([n,k,a])=>({n,k,a}))})):sectors.flatMap(s=>s.groups.map(g=>({t:g.t,s:s.name,f:g.f.filter(f=>K.c[f.n]&&!halt.has(f.n)).map(f=>({n:f.n,a:K.c[f.n]}))})));
  return raw.map(g=>{const f=g.f.map(x=>({...x,v:boardDay(x.a)})).filter(x=>x.v!=null).sort((a,b)=>b.v-a.v);
   return{...g,f,v:f.reduce((s,x)=>s+x.v,0)/f.length,l:f.length?boardLine(f.map(x=>x.a)):[]}}).filter(g=>g.f.length>=3).sort((a,b)=>b.v-a.v)}
 function boardView(K,sectors,known,{el,sv,btn,card}){
@@ -26,11 +26,13 @@ function boardView(K,sectors,known,{el,sv,btn,card}){
  const cnt=(n,[u,d,z])=>{const p=el('p','bc'),t=u+d+z||1,b=el('i','bb');p.append(el('b','',n),'상승 ',el('span','num u',u.toLocaleString()),' 하락 ',el('span','num d',d.toLocaleString()),' 보합 '+z.toLocaleString());
   for(const [c,v] of [['u',u],['z',z],['d',d]]){const s=el('i',c);s.style.width=v/t*100+'%';b.append(s)}p.append(b);return p};
  let got=0;
- if(us){const m=new Map(K.g.flatMap(g=>g[1]).map(f=>[f[1],boardDay(f[2])])),v=[...m.values()].filter(x=>x!=null),u=v.filter(x=>x>.005).length,d=v.filter(x=>x<-.005).length;got=v.length;top.append(cnt('현황판 '+got+'종목',[u,d,got-u-d]))}
+ if(us){const tally=k=>{const v=[...new Map(K.g.filter(g=>k||g[0]!=='-').flatMap(g=>g[1]).filter(f=>!k||(f[3]||'').includes(k)).map(f=>[f[1],boardDay(f[2])])).values()].filter(x=>x!=null),u=v.filter(x=>x>.005).length,d=v.filter(x=>x<-.005).length;return[u,d,v.length-u-d]};
+  for(const [n,k] of [['S&P 500','S'],['나스닥 100','N']]){const t=tally(k);if(t[0]+t[1]+t[2]>=90)top.append(cnt(n,t))}
+  got=new Set(K.g.flatMap(g=>g[1].map(f=>f[1]))).size;if(!top.querySelector('.bc'))top.append(cnt('현황판 '+got+'종목',tally('')))}
  else for(const k in K.br)top.append(cnt(k,K.br[k]));
  const up=G.filter(g=>g.v>0).slice(0,6),dn=G.filter(g=>g.v<0&&!up.includes(g)).slice(-6).reverse(),rest=G.filter(g=>!up.includes(g)&&!dn.includes(g)),o=[top];
  if(up.length)o.push(sec('강세 그룹','상위 '+up.length,up));
  if(dn.length)o.push(sec('약세 그룹','하위 '+dn.length,dn));
  if(rest.length){const c=sec('나머지 그룹','등락률 높은 순',rest);o.push(c)}
- o.push(el('p','stat','그룹 값은 종목별 하루 등락률의 단순 평균이고, 작은 그래프는 그 평균을 이어 붙인 최근 '+(D.length-1)+'거래일 추이입니다. 점선은 시작점입니다. 3% 넘게 움직인 종목은 굵게 표시했습니다. '+(us?'한국투자증권 자료, 현지 날짜 기준이며 시간외 거래는 넣지 않았습니다.'+(got<K.want?' 고른 '+K.want+'종목 중 '+got+'종목만 받았습니다.':''):'한국거래소 종목별 시세(FinanceData 공개 자료). 상승·하락 수는 코스피·코스닥 보통주 전체이고, 거래가 없던 종목은 뺐습니다. 그룹은 Bull Box 섹터 분류입니다.')));
+ o.push(el('p','stat','그룹 값은 종목별 하루 등락률의 단순 평균이고, 작은 그래프는 그 평균을 이어 붙인 최근 '+(D.length-1)+'거래일 추이입니다. 점선은 시작점입니다. 3% 넘게 움직인 종목은 굵게 표시했습니다. '+(us?'한국투자증권 자료, 현지 날짜 기준이며 시간외 거래는 넣지 않았습니다. 종목은 S&P 500과 나스닥 100 전체에 관심 종목을 더했습니다. 구글처럼 주식이 두 종류인 회사가 있어 지수의 종목 수는 500, 100보다 조금 많습니다.'+(got<K.want?' 고른 '+K.want+'종목 중 '+got+'종목만 받았습니다.':''):'한국거래소 종목별 시세(FinanceData 공개 자료). 상승·하락 수는 코스피·코스닥 보통주 전체이고, 거래가 없던 종목은 뺐습니다. 그룹은 Bull Box 섹터 분류입니다.')));
  return o}

@@ -82,6 +82,7 @@ input,select{min-height:38px;padding:6px 11px;border:1px solid var(--line);borde
 .ftab.ix th,.ftab.ix td{padding-left:3px;padding-right:3px}@media(max-width:480px){.ftab.ix{font-size:12px}.ftab.ix tbody th{font-size:12.5px}}
 .rs{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:baseline;margin-bottom:10px;font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums}.rs b{font-size:15px;color:var(--act)}
 .pr .mode{margin-bottom:4px}.pr .mode button{white-space:nowrap;padding:5px clamp(9px,2.6vw,16px)}.pr .plot{margin-top:8px}.pr svg{height:340px;touch-action:pan-y}.plot .cu{stroke:var(--up);fill:var(--up)}.plot .cd{stroke:var(--down);fill:var(--down)}.plot .vo{opacity:.45;stroke:none}.plot .m1{stroke:var(--ink);stroke-width:1.5}.plot .m2{stroke:var(--mute);stroke-width:1.5;stroke-dasharray:5 3}
+.plot .cl{stroke:var(--act)}.plot .ca{fill:var(--act);opacity:.1;stroke:none}.cap .px{margin-bottom:0}.pr{scroll-margin-top:72px}
 .key.m1{background:var(--ink)}.key.m2{background:repeating-linear-gradient(90deg,var(--mute) 0 5px,transparent 5px 7px)}
 .plot .cp{stroke:var(--act);stroke-width:2.5;fill:none}.plot .pv{stroke:var(--act);stroke-dasharray:6 4}.plot text.pt{fill:var(--act);font-weight:700}.key.cp{background:var(--act)}
 .cups{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:14px;align-items:start}.cups .card{margin:0;scroll-margin-top:60px}.cups h3 a{color:inherit}.cups h3 small{color:var(--mute);font-weight:400;font-size:12.5px;margin-left:8px}.sech{font-size:15.5px;color:var(--head);margin:20px 0 8px}.sech small{font-weight:400;color:var(--mute);font-size:13px;margin-left:8px}
@@ -270,6 +271,48 @@ const NS='http://www.w3.org/2000/svg',sv=(t,a,x)=>{const e=document.createElemen
 let PB,span2=130;
 const basePrice=()=>PB||(PB=(PK?get('../data/bull_price.enc').then(e=>open2(e,'bullflow')):get('price.json')).catch(()=>{PB=null;return null}));
 function bars(n,B){const o=[];for(const src of [B,FL.price]){const f=src&&src.firms[n];if(!f)continue;src.days[f.m].forEach((d,i)=>{if(f.c[i]!=null)o.push({d,o:f.o[i],h:f.h[i],l:f.l[i],c:f.c[i],v:f.v[i]})})}return o}
+/* 시가총액(tools/bull_cap.py 가 만든 bull_cap.enc). 주식 수가 바뀐 날만 들어 있어 수정주가에 곱한다 */
+let CAPF,CAP=null,capOn=false;
+const capFile=()=>CAPF||(CAPF=(PK?get('../data/bull_cap.enc').then(e=>open2(e,'bullflow')):get('cap.json')).then(r=>CAP=r).catch(()=>{CAPF=null;return null}));
+const capEv=(n,code)=>CAP&&(code?CAP.s[code]:CAP.o[n])||null;
+/* 일봉마다의 시가총액. 국내는 억원, 해외는 현지 통화 1억 단위 */
+function capLine(A,ev){let j=0;return A.map(x=>{while(j+1<ev.length&&ev[j+1][0]<=x.d)j++;return x.c*ev[j][1]/1e8})}
+/* 1,029.5조원, 7,819억원, 4조 7,321억달러 */
+const capW=(v,cur='')=>(v>=1e4?cur==='원'||!cur?(v/1e4).toLocaleString('ko-KR',{maximumFractionDigits:v>=1e7?0:v>=1e5?1:2})+'조':Math.floor(v/1e4).toLocaleString()+'조'+(Math.round(v%1e4)?' '+Math.round(v%1e4).toLocaleString()+'억':''):Math.round(v).toLocaleString()+'억')+cur;
+const CUR={KR:'원',US:'달러',JP:'엔',CN:'위안'};
+/* '요약' 탭 맨 위: 지금 시가총액 */
+function capCard(n){
+ const d=el('div'),f=FL&&FL.price&&FL.price.firms[n],code=FL&&FL.firms[n]&&FL.firms[n].code;if(!f&&!code)return null;
+ Promise.all([basePrice(),capFile()]).then(([B])=>{const A=bars(n,B),ev=capEv(n,code);if(!d.isConnected)return;if(!A.length||!ev){d.remove();return}
+  const cur=CUR[(f||B.firms[n]).m],L=capLine(A,ev),c=el('section','card cap'),p=el('p','px'),pf=code&&CAP.p[code],y=code&&L.length>240?L.at(-250)||L[0]:null,k=y&&(L.at(-1)/y-1)*100;
+  p.append(el('b','',capW(L.at(-1),cur)));if(y)p.append(el('span','num '+(k>0?'u':k<0?'d':''),'1년 전보다 '+pc(k)));p.append(el('span','',md(A.at(-1).d)+' 종가 기준'+(pf?', 우선주까지 더하면 '+capW(L.at(-1)+pf,cur):'')));
+  const b=btn('추이 보기',()=>{capOn=true;const r=$('view').querySelector('.pr');if(r){r.dispatchEvent(new Event('capmode'));r.scrollIntoView({block:'start',behavior:'smooth'})}},'lk');
+  c.append(el('h3','','시가총액'),p,b);if(d.nextElementSibling)d.nextElementSibling.classList.add('mt');d.replaceWith(c)});return d}
+/* 시가총액 추이 */
+function capPlot(A,L,N,cur){
+ const from=Math.max(0,A.length-N),V=L.slice(from),D=A.slice(from),n=V.length,box=el('div','plot'),svg=sv('svg',{role:'img',tabindex:0,'aria-label':'최근 '+n+'거래일 시가총액. '+capW(V[0],cur)+'에서 '+capW(V.at(-1),cur)}),tip=el('div','tip');tip.hidden=true;box.append(svg,tip);
+ let lo=Math.min(...V),hi=Math.max(...V);if(hi===lo){hi*=1.01;lo*=.99}
+ const raw=(hi-lo)/4,m=10**Math.floor(Math.log10(raw)),st=[1,2,5,10].map(x=>x*m).find(x=>x>=raw),pd=(hi-lo)*.05;lo-=pd;hi+=pd;
+ const jo=hi>=1e4,dg=jo?Math.max(0,-Math.floor(Math.log10(st/1e4)+1e-9)):0,F=v=>jo?(v/1e4).toLocaleString('ko-KR',{minimumFractionDigits:dg,maximumFractionDigits:dg})+'조':Math.round(v).toLocaleString()+'억';
+ const H=340,T=10,P=H-28,r=8,l=Math.max(F(lo).length,F(hi).length)*7+14,Y=v=>T+(hi-v)/(hi-lo)*(P-T);let W=0,X,cu;
+ const draw=()=>{const w=svg.clientWidth;if(!w||w===W)return;W=w;X=i=>n>1?l+(W-l-r)*i/(n-1):(l+W-r)/2;svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.replaceChildren();
+  for(let v=Math.ceil(lo/st)*st;v<=hi;v+=st)svg.append(sv('line',{class:'g',x1:l,x2:W-r,y1:Y(v),y2:Y(v)}),sv('text',{x:l-6,y:Y(v)+4,'text-anchor':'end'},F(v)));
+  const k=Math.min(n,W<500?3:5);for(let q=0;q<k;q++){const i=k>1?Math.round(q*(n-1)/(k-1)):0;svg.append(sv('text',{x:q?q===k-1?W-r:X(i):l,y:H-4,'text-anchor':q?q===k-1?'end':'middle':'start'},(N>200?D[i].d.slice(2,4)+'.':'')+md(D[i].d)))}
+  const d=V.map((v,i)=>(i?'L':'M')+X(i).toFixed(1)+' '+Y(v).toFixed(1)).join('');
+  svg.append(sv('path',{class:'ca',d:d+`L${X(n-1)} ${P}L${X(0)} ${P}Z`}),sv('path',{class:'cl',d}));cu=sv('g',{});svg.append(cu)};
+ let at=n-1;const show=i=>{at=Math.max(0,Math.min(n-1,i));const x=X(at),pv=L[from+at-1],k=pv?(V[at]/pv-1)*100:null;cu.replaceChildren(sv('line',{class:'z',x1:x,x2:x,y1:T,y2:P}),sv('circle',{class:'cl',cx:x,cy:Y(V[at]),r:4}));
+  tip.replaceChildren(el('b','',D[at].d.replaceAll('-','.')),el('div','',capW(V[at],cur)+(k==null?'':' ('+(k>0?'+':k<0?'−':'')+Math.abs(k).toFixed(2)+'%)')),el('div','','주가 '+D[at].c.toLocaleString('ko-KR',{maximumFractionDigits:cur==='원'||cur==='엔'?0:2})+cur));
+  tip.hidden=false;tip.style.top='12px';tip.style.left=Math.max(0,Math.min(W-tip.offsetWidth,x>W/2?x-tip.offsetWidth-12:x+12))+'px'};
+ const hide=()=>{tip.hidden=true;cu&&cu.replaceChildren()};
+ for(const e of ['pointermove','pointerdown'])svg.addEventListener(e,e=>show(Math.round((e.clientX-svg.getBoundingClientRect().left-l)/(W-l-r)*(n-1))));
+ svg.addEventListener('pointerleave',hide);svg.addEventListener('blur',hide);
+ svg.addEventListener('keydown',e=>{const s={ArrowLeft:-1,ArrowRight:1}[e.key];if(s){e.preventDefault();show(tip.hidden?n-1:at+s)}});
+ new ResizeObserver(()=>{hide();draw()}).observe(box);requestAnimationFrame(draw);return box}
+/* 시가총액이 주가와 다르게 움직인 까닭(주식 수)과 자료 설명 */
+function capNote(A,N,ev,code){
+ const a=A[Math.max(0,A.length-N)].d,at=d=>ev.filter(e=>e[0]<=d).at(-1)||ev[0],x=at(a)[1],y=at(A.at(-1).d)[1],k=(y/x-1)*100;
+ return (Math.abs(k)>=1?'이 기간에 주식 수가 '+Math.abs(k).toFixed(1)+'% '+(k>0?'늘어':'줄어')+' 시가총액과 주가의 등락률이 다릅니다. ':'')
+  +(code?'그날의 종가에 거래소 상장주식 수를 곱한 값이고, 우선주는 넣지 않았습니다.'+(CAP.w.includes(code)?' 권리락으로 주가가 먼저 조정됐고 새 주식은 아직 상장 전이라, 곧 상장될 주식까지 어림해 넣었습니다.':''):'추이는 지금 주식 수에 지난 주가를 곱한 어림값이라, 그사이 증자나 자사주 소각이 있었다면 실제와 다릅니다. 여러 종류로 나뉜 주식은 모두 더했습니다.')}
 /* 컵앤핸들 판정(윌리엄 오닐). A = [{d,o,h,l,c,v}] 일봉. 값의 근거와 우리가 정한 값은 화면의 '판정 기준'에 적어 둔다.
    검증: tools/bull_cup.js */
 const CUP={rise:1.3,min:35,max:325,deep:[.12,.33,.5],rim:[.9,1.05],hmin:5,hmax:30,hdeep:[.12,.15],round:.3,fit:.5,fresh:10,vol:1.4,zone:.05,stop:.08};
@@ -437,15 +480,19 @@ function cupCard(x0){
 function priceCard(n,q){
  const f=FL&&FL.price&&FL.price.firms[n];if(!q&&!f&&!(FL&&FL.price))return null;
  const c=card('주가','pr'),w=el('p','stat','차트를 불러오는 중입니다.');c.append(w);
- Promise.all([q||basePrice(),cupFile(),rsFile()]).then(([B,C])=>{const A=q?q.A:bars(n,B);if(!A.length){c.remove();return}
+ Promise.all([q||basePrice(),cupFile(),rsFile(),capFile()]).then(([B,C])=>{const A=q?q.A:bars(n,B);if(!A.length){c.remove();return}
   const cur={KR:'원',US:'달러',JP:'엔',CN:'위안'}[q?'KR':(f||B.firms[n]).m],dec=cur==='원'||cur==='엔'?0:2,F=x=>x.toLocaleString('ko-KR',{minimumFractionDigits:dec,maximumFractionDigits:dec});
   const z=A.at(-1),y=A.at(-2),yr=A.slice(-250),top=el('div','px');top.append(el('b','',F(z.c)+cur));
   if(y){const k=z.c-y.c,r=k/y.c*100;top.append(el('span','num '+(k>0?'u':k<0?'d':''),(k>0?'+':k<0?'−':'')+F(Math.abs(k))+' ('+(k>0?'+':k<0?'−':'')+Math.abs(r).toFixed(2)+'%)'))}
   top.append(el('span','',md(z.d)+' 종가, 최근 '+(yr.length<240?yr.length+'거래일 ':'1년 ')+F(Math.min(...yr.map(x=>x.l)))+' ~ '+F(Math.max(...yr.map(x=>x.h)))));
   const g=el('div','mode'),hold=el('div');g.setAttribute('role','group');g.setAttribute('aria-label','차트 기간');
   const all=C&&cur==='원'&&A.length&&C.last>=z.d,hit=all&&C.rows.find(x=>x.n===n),cp=all?hit?hit.p:null:cupFind(A),CA=hit?hit.A:A;let pat=!!cp;
-  const draw=()=>{g.replaceChildren(...[...(cp?[[0,'패턴']]:[]),[22,'1개월'],[65,'3개월'],[130,'6개월'],[260,'1년']].filter(([k],i,a)=>k<=22||a[i-1][0]<A.length).map(([k,x])=>{const b=btn(x,()=>{pat=!k;if(k)span2=k;draw()},'');b.setAttribute('aria-pressed',k?!pat&&span2===k:pat);return b}));hold.replaceChildren(pat?candles(CA,cupSpan(CA,cp),F,cp,hit&&cupNet(hit)):candles(A,span2,F,hit?null:cp))};
-  draw();w.remove();c.append(top,...rsLine(q?q.code:(FL.firms[n]||{}).code),...(cp?[cupLine(cp,F,cur)]:[]),g,hold,...(cp?[cupChecks(cp),cupMore()]:[]),el('p','stat',(q?'한국거래소 종목별 시세(FinanceData 공개 자료), 수정주가 일봉.'+(q.own?'':' 전 거래일까지의 자료입니다.'):'한국투자증권 자료, 수정주가 일봉. ')+(q?'':cur==='원'?'한국거래소 기준이고, 마지막 거래일 종가는 정규장 종가와 조금 다를 수 있습니다. 다음 거래일 자료를 받으면 정규장 종가로 바뀝니다.':'현지 거래일과 현지 통화 기준입니다.')+(cur==='원'&&RS?' RS는 코스피·코스닥 '+RS.n.toLocaleString()+'개 종목의 3·6·9·12개월 수익률로 직접 계산한 상대강도 백분위입니다('+md(RS.last)+' 종가).'+(RS.i?' 지수의 RS는 '+Object.keys(RS.i).map(k=>k+' '+RS.i[k][0]).join(', ')+'입니다.':''):'')+(B?'':' 지난달까지의 자료를 불러오지 못해 이번 달만 보입니다.')))});
+  const code=q?q.code:(FL.firms[n]||{}).code,ev=capEv(n,code),L=ev&&capLine(A,ev),sw=el('div','mode'),tools=el('div','ctl'),extra=el('div'),nt=el('p','stat');sw.setAttribute('role','group');sw.setAttribute('aria-label','차트 종류');
+  const draw=()=>{const on=!!L&&capOn;extra.hidden=on;nt.hidden=!on;if(L)sw.replaceChildren(...[[false,'주가'],[true,'시가총액']].map(([k,x])=>{const b=btn(x,()=>{capOn=k;draw();sw.querySelector('[aria-pressed=true]').focus()},'');b.setAttribute('aria-pressed',on===k);return b}));
+   if(on){nt.textContent=capNote(A,span2,ev,code);g.replaceChildren(...[[22,'1개월'],[65,'3개월'],[130,'6개월'],[260,'1년']].filter(([k],i,a)=>!i||a[i-1][0]<A.length).map(([k,x])=>{const b=btn(x,()=>{span2=k;pat=false;draw()},'');b.setAttribute('aria-pressed',span2===k);return b}));hold.replaceChildren(capPlot(A,L,span2,cur));return}
+   g.replaceChildren(...[...(cp?[[0,'패턴']]:[]),[22,'1개월'],[65,'3개월'],[130,'6개월'],[260,'1년']].filter(([k],i,a)=>k<=22||a[i-1][0]<A.length).map(([k,x])=>{const b=btn(x,()=>{pat=!k;if(k)span2=k;draw()},'');b.setAttribute('aria-pressed',k?!pat&&span2===k:pat);return b}));hold.replaceChildren(pat?candles(CA,cupSpan(CA,cp),F,cp,hit&&cupNet(hit)):candles(A,span2,F,hit?null:cp))};
+  c.addEventListener('capmode',draw);if(L)tools.append(sw);tools.append(g);if(cp)extra.append(cupChecks(cp),cupMore());
+  draw();w.remove();c.append(top,...rsLine(code),...(cp?[cupLine(cp,F,cur)]:[]),tools,hold,nt,extra,el('p','stat',(q?'한국거래소 종목별 시세(FinanceData 공개 자료), 수정주가 일봉.'+(q.own?'':' 전 거래일까지의 자료입니다.'):'한국투자증권 자료, 수정주가 일봉. ')+(q?'':cur==='원'?'한국거래소 기준이고, 마지막 거래일 종가는 정규장 종가와 조금 다를 수 있습니다. 다음 거래일 자료를 받으면 정규장 종가로 바뀝니다.':'현지 거래일과 현지 통화 기준입니다.')+(cur==='원'&&RS?' RS는 코스피·코스닥 '+RS.n.toLocaleString()+'개 종목의 3·6·9·12개월 수익률로 직접 계산한 상대강도 백분위입니다('+md(RS.last)+' 종가).'+(RS.i?' 지수의 RS는 '+Object.keys(RS.i).map(k=>k+' '+RS.i[k][0]).join(', ')+'입니다.':''):'')+(B?'':' 지난달까지의 자료를 불러오지 못해 이번 달만 보입니다.')))});
  return c}
 function candles(A,N,F,cp,net){
  const from=Math.max(0,A.length-N),V=A.slice(from),ma=k=>V.map((_,i)=>{const j=from+i;if(j<k-1)return null;let s=0;for(let q=j-k+1;q<=j;q++)s+=A[q].c;return s/k});
@@ -818,7 +865,7 @@ function firm(n,fin){
  const c=card();c.append(el('p','lead',F.b),el('p','stat','분류: '+hits.map(([a,b])=>a.name+' > '+b.t).join(', ')));
  for(const x of S.sectors)for(const t of x.topics)if(t.g.includes(F.i)){const e=topic(t);e.firstChild.textContent=x.name+', '+t.tag;c.append(e)}
  const back=el('div','act');back.append(btn(s.name+' 기업 목록으로',()=>{mode='co';location.hash=s.id}));c.append(back);
- v.replaceChildren(...bzBack(),...[bizSlot(n),chainCard(n),priceCard(n),flowCard(n)].filter(Boolean),bzSlot(n),c,feed(n+' 메시지',p=>(p.g||[]).includes(F.i),'',true))}
+ v.replaceChildren(...bzBack(),...[capCard(n),bizSlot(n),chainCard(n),priceCard(n),flowCard(n)].filter(Boolean),bzSlot(n),c,feed(n+' 메시지',p=>(p.g||[]).includes(F.i),'',true))}
 function sector(id){
  const s=S.sectors.find(x=>x.id===id)||S.sectors[0],v=$('view');cur=s.id;mark(s.id);$('ttl').textContent=s.name;$('mode').hidden=false;modes(s);
  if(mode==='co'){v.replaceChildren(...firms(s));return}

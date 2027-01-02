@@ -11,6 +11,7 @@
 수급: 찾은 종목만(보통 20~40개) 컵 왼쪽 고점부터의 외국인·기관 순매수를 한국투자증권 API 로 받는다. bull_flow.py 가
       부를 때만 받고, 따로 실행하면 지난번에 받아 둔 것을 쓴다.
 RS: 전 종목의 3·6·9·12개월 수익률로 상대강도 백분위를 매겨 docs/data/bull_rs.enc 로 따로 올린다(rs 참고).
+시가총액: 상장주식 수가 바뀐 날만 s[코드]["sh"] 에 모은다. 화면용 파일은 tools/bull_cap.py 가 만든다.
 보관: data/bull_all.json.gz, data/bull_cup_net.json (커밋 금지) → docs/data/bull_cup.enc (찾은 종목만)
 """
 import bisect
@@ -35,6 +36,7 @@ except ImportError:
 
 ROOT = Path(__file__).resolve().parent.parent
 SEED = ROOT / "tools" / "bull_seed.json.xz"
+SHARES = ROOT / "tools" / "bull_shares.json.xz"         # SEED 와 같은 기간의 "sh"
 ARCHIVE = ROOT / "data" / "bull_all.json.gz"
 OUT = ROOT / "docs" / "data" / "bull_cup.enc"
 RS_OUT = ROOT / "docs" / "data" / "bull_rs.enc"
@@ -86,16 +88,31 @@ def num(x):
 
 
 def parse(text):
-    """{코드: 행}. 휴장일 파일은 종가가 '-' 라 빈 값이 된다."""
-    out = {}
+    """{코드: 행}. 휴장일 파일은 종가가 '-' 라 빈 값이 된다. pf 는 그 회사 우선주들의 시가총액."""
+    out, pref = {}, {}
     for r in csv.DictReader(io.StringIO(text.lstrip("\ufeff"))):
         c, close = r["Code"], num(r["Close"])
+        if close and not c.endswith("0") and r["Market"] in MARKETS:
+            pref[c[:5]] = pref.get(c[:5], 0) + (num(r["Marcap"]) or 0)     # 보통주와 앞 다섯 자리가 같다
         if not close or not c.endswith("0") or r["Market"] not in MARKETS or "스팩" in r["Name"]:
             continue
         o, h, l = (num(r[k]) or close for k in ("Open", "High", "Low"))        # 거래정지일은 0
         out[c] = {"n": r["Name"], "m": MARKETS[r["Market"]], "t": r["Dept"] or "", "cap": num(r["Marcap"]) or 0,
-                  "b": [o, h, l, close, num(r["Volume"]) or 0], "ref": close - (num(r["Changes"]) or 0)}
+                  "b": [o, h, l, close, num(r["Volume"]) or 0], "ref": close - (num(r["Changes"]) or 0),
+                  "sh": num(r["Stocks"]) or 0}
+    for c, r in out.items():
+        r["pf"] = pref.get(c[:5], 0)
     return out
+
+
+def shares(ev, day, n, f):
+    """주식 수 기록 [[날짜, 주식 수, (1)]] 에 하루를 더한다. 수정주가에 곱하면 그날 시가총액이 나오도록, 주가를 f 배로 고치면
+    지난 주식 수는 f 로 나눈다. 주가만 내려 고치고 주식 수는 그대로인 날(무상증자·유상증자의 권리락)은 끝에 1 을 단다."""
+    if f != 1:
+        ev = [[e[0], e[1] / f, *e[2:]] for e in ev]
+    if n and (not ev or abs(ev[-1][1] / n - 1) > 1e-7):
+        ev = ev + [[day, n, *([1] if ev and f < 1 and n < ev[-1][1] * 0.9999 and abs(ev[-1][1] * f / n - 1) < 1e-4 else [])]]
+    return ev
 
 
 def fetch(day):
@@ -115,11 +132,12 @@ def add(arc, day, rows):
     if skip:
         print(f"  [warn] {day}: 앞 거래일 자료가 빠진 것 같아 수정주가 계산을 건너뜁니다")
     for c, r in rows.items():
-        e = arc["s"].setdefault(c, {"p": []})
+        e, f = arc["s"].setdefault(c, {"p": [], "sh": []}), 1
         if c in old and c in moved and not skip and r["ref"] > 0:
             f = r["ref"] / old[c]
             e["p"] = [[*(round(x * f, 2) for x in b[:4]), round(b[4] / f)] for b in e["p"]]
-        e.update({k: r[k] for k in ("n", "m", "t", "cap")})
+        e.update({k: r[k] for k in ("n", "m", "t", "cap", "pf") if k in r})
+        e["sh"] = shares(e["sh"], day, r.get("sh"), f)
         e["p"] = (e["p"] + [r["b"]])[-KEEP:]
     for c in list(arc["s"]):             # 상장폐지·관리 이동
         if c not in rows:
@@ -135,7 +153,10 @@ def refresh(now):
             arc = load(ARCHIVE)
         except (OSError, ValueError, EOFError):
             print("  [warn] bull_all: 보관분이 깨져 처음부터 다시 만듭니다")
-    arc = arc or unpack(json.loads(lzma.decompress(SEED.read_bytes())))
+    if not arc or any("sh" not in e for e in arc["s"].values()):        # 주식 수를 모으기 전의 보관분이면 처음부터
+        arc, sh = unpack(json.loads(lzma.decompress(SEED.read_bytes()))), json.loads(lzma.decompress(SHARES.read_bytes()))
+        for c, e in arc["s"].items():
+            e["sh"] = sh.get(c, [])
     today, d, new = f"{now:%Y-%m-%d}", datetime.strptime(arc["seen"], "%Y-%m-%d"), 0
     while (d := d + timedelta(days=1)) and f"{d:%Y-%m-%d}" < today:
         day = f"{d:%Y-%m-%d}"
@@ -341,6 +362,11 @@ def run(*api):
         bull_board.run(arc, idx, api[0] if api else None, now)
     except Exception as e:
         print(f"[fail] bull_board: {type(e).__name__} {e}")
+    try:
+        from tools import bull_cap
+        bull_cap.run(arc, api[0] if api else None, now)
+    except Exception as e:
+        print(f"[fail] bull_cap: {type(e).__name__} {e}")
     r = rs(arc, idx)
     put(r, RS_OUT, "bull_rs_out.json")
     print(f"[ok]   bull_all: RS {r['n']}개 종목, 지수 { {k: v[0] for k, v in r['i'].items()} } ({r['last']} 종가)")
@@ -360,11 +386,13 @@ def make_seed(files, until):
     arc = {"days": [], "s": {}, "seen": until}
     for d, g in a.groupby("Date"):
         rows = {}
-        for r in g[["Code", "Name", "Market", "Dept", "Open", "High", "Low", "Close", "Changes", "Volume", "Marcap"]].fillna(0).itertuples(index=False):
+        for r in g[["Code", "Name", "Market", "Dept", "Open", "High", "Low", "Close", "Changes", "Volume", "Marcap", "Stocks"]].fillna(0).itertuples(index=False):
             if r.Close and r.Code.endswith("0") and r.Market in MARKETS and "스팩" not in r.Name:
                 b = [x or r.Close for x in (r.Open, r.High, r.Low)] + [r.Close, r.Volume]
-                rows[r.Code] = {"n": r.Name, "m": MARKETS[r.Market], "t": r.Dept or "", "cap": r.Marcap, "b": b, "ref": r.Close - r.Changes}
+                rows[r.Code] = {"n": r.Name, "m": MARKETS[r.Market], "t": r.Dept or "", "cap": r.Marcap, "b": b, "ref": r.Close - r.Changes, "sh": r.Stocks}
         add(arc, f"{d:%Y-%m-%d}", rows)
+    sh = {c: [[d, round(n, 2), *x] for d, n, *x in e.pop("sh")] for c, e in arc["s"].items()}
+    SHARES.write_bytes(lzma.compress(json.dumps(sh, separators=(",", ":")).encode(), preset=6))
     SEED.write_bytes(lzma.compress(json.dumps(pack(arc), ensure_ascii=False, separators=(",", ":")).encode(), preset=6))
     print(len(arc["s"]), arc["days"][0], arc["days"][-1], SEED.stat().st_size)
 

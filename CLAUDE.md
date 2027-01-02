@@ -132,6 +132,9 @@ KOSIS 의 2020=100 표가 삭제됐다(err 21). yaml 의 `base` 가 아카이브
   기업 목록에 없는 회사는 탭을 열 수 없다. 관심 기업을 늘리려면 `firms.py` 와 `tools/bull_codes.json` 에도 있어야 한다
   브리핑 이유는 `tools/bull_dart_brief.json`(초안)이나 PC 의 claude 명령이 쓰고, `bull_dart_brief.py` 의 `check` 가 원문을 열어 날짜·낱말·숫자를 확인한 것만 싣는다. 기준을 느슨하게 하지 말 것
 - 어떤 기업인가(기업 화면 '요약' 탭 맨 위): 소개·제품별 매출 비중. 자동 갱신되지 않는다. `tools/bull_biz.py` 가 PC 에서 공시 '사업의 내용'을 받으면, 프로젝트 공유 폴더 `biz/src/` 의 글(`t/*.txt` 국내, `fo.txt` 해외·비상장)을 고치고 `check.py`(비중을 공시 원문과 대조)·`build.py` 를 돌려 `sector-site/encrypt.py` 로 `docs/bullbox/biz.enc` 를 만든다. 확인 못 한 비중은 비워 둔다. 화면은 `docs/bullbox/biz.js`. 사진(`docs/bullbox/pics/`)은 위키미디어 공용의 자유 이용 사진만 쓰고 찍은 사람·이용 조건·원본 주소를 함께 적는다. 어느 기업에 어떤 사진을 붙일지는 `biz/src/pmap.txt`(`*` 는 그 회사 제품), 만드는 것은 `pics.py`
+- 시가총액(기업 화면 '요약' 맨 위, 주가 카드의 '시가총액' 차트): `tools/bull_cap.py`(`bull_all.py` 가 부른다)가 `docs/data/bull_cap.enc` 로 만든다. 날마다의 값이 아니라 주식 수가 바뀐 날만 싣고 화면의 `capLine` 이 수정주가에 곱한다.
+  국내는 거래소 상장주식 수(보통주)라 네이버 증권과 같고, '실적' 탭의 시가총액은 우선주를 더한 값이다. 권리락 뒤 새 주식이 상장되기 전 기간은 `smooth` 가 메운다. 처음 자료는 `tools/bull_shares.json.xz`(`bull_all.py --seed` 가 만든다, `bull_seed.json.xz` 와 기간이 같아야 한다)
+  해외는 한국투자증권이 상장된 한 종류의 주식만 세므로 나머지를 `EXTRA`·`TOTAL` 에 손으로 적어 둔다(알파벳 클래스 B·C, CXMT 미유통 주식 등). 해외 상장사를 추가하면 주식 종류가 여럿인지 확인할 것. 추이는 지금 주식 수로 계산한 어림값이다
 - 현황판(#board 국내, #board-us 미국): 지수, 상승·하락 종목 수, 그룹별 평균 등락률. `tools/bull_board.py`(`bull_all.py` 가 부른다)가 `docs/data/bull_board_kr.enc`·`bull_board_us.enc` 로 만들고 화면은 `docs/bullbox/board.js`.
   국내 그룹은 Bull Box 섹터 분류라 `firms.py` 를 고치면 따라온다. 미국 그룹과 종목(S&P 500, 나스닥 100, 관심 종목 550개)은 `tools/bull_us.txt` 이고, 지수 구성이 바뀌면 손으로 고친다. 미국 지수는 같은 지수를 따르는 ETF 와 등락률이 맞을 때만 쓰고, 아니면 ETF 를 대신 보여준다. 미국 자료는 KIS 키가 있는 PC 에서만 갱신된다
 - 추천주(#picks): 날짜가 적힌 글이고 자동 갱신되지 않는다. 원본은 프로젝트 공유 폴더 `sector-site/picks/gen.py` 이고, `sector-site/encrypt.py` 로 `docs/bullbox/picks.enc` 를 만든다. 화면은 매크로 수급과 같은 `docView`

@@ -64,25 +64,13 @@
     },
     {
      "dir": "down",
-     "text": "달러와 유로 값이 내려 영업이익이 직전 분기보다 약 10조원 깎이는 효과가 있었어요.",
+     "text": "MX·네트워크(스마트폰) 사업은 원가 부담이 커져 작년보다 이익이 줄었어요.",
      "words": [
-      "달러",
-      "유로",
-      "영업이익"
+      "네트워크",
+      "원가 부담"
      ],
-     "url": "https://news.samsungsemiconductor.com/kr/%EC%82%BC%EC%84%B1%EC%A0%84%EC%9E%90-2026%EB%85%84-3%EB%B6%84%EA%B8%B0-%EC%8B%A4%EC%A0%81-%EB%B0%9C%ED%91%9C/",
-     "outlet": "삼성전자 반도체 뉴스룸"
-    },
-    {
-     "dir": "down",
-     "text": "생활가전은 원자재 값과 물류비용이 올라 이익이 줄었어요.",
-     "words": [
-      "생활가전",
-      "원자재",
-      "물류비용"
-     ],
-     "url": "https://news.samsungsemiconductor.com/kr/%EC%82%BC%EC%84%B1%EC%A0%84%EC%9E%90-2026%EB%85%84-3%EB%B6%84%EA%B8%B0-%EC%8B%A4%EC%A0%81-%EB%B0%9C%ED%91%9C/",
-     "outlet": "삼성전자 반도체 뉴스룸"
+     "url": "https://www.hankyung.com/article/202610292686g",
+     "outlet": "한국경제"
     }
    ],
    "next": {
@@ -151,24 +139,14 @@
    "reasons": [
     {
      "dir": "up",
-     "text": "배값(선가)이 오르고 엔진기계 부문 실적도 함께 좋아졌어요.",
+     "text": "배값(선가)이 오르고 엔진기계와 해양플랜트 부문 실적도 함께 좋아졌어요.",
      "words": [
       "선가",
-      "엔진기계"
+      "엔진기계",
+      "해양플랜트"
      ],
      "url": "https://www.insight.co.kr/news/579523",
      "outlet": "인사이트"
-    },
-    {
-     "dir": "up",
-     "text": "해양플랜트에서 루야 프로젝트가 진척되고 변경계약 이익 180억원이 더해졌어요.",
-     "words": [
-      "해양플랜트",
-      "루야",
-      "변경계약"
-     ],
-     "url": "https://biz.newdaily.co.kr/site/data/html/2026/10/28/2026102800302.html",
-     "outlet": "뉴데일리경제"
     },
     {
      "dir": "down",

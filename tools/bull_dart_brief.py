@@ -96,6 +96,7 @@ DART 숫자로 이미 계산해 둔 값입니다. 다시 계산하거나 고치�
 글을 직접 열어 본문을 읽고 쓰세요. 검색 결과 요약만 보고 쓰지 마세요.
 
 reasons: 이유 3~6개. 영업이익이나 순이익을 늘린 이유는 dir "up", 줄인 이유는 "down". 이익이 크게 움직인 이유부터.
+- 반드시 1년 전과 비교한 이유만. 글이 직전 분기와 비교한 내용이거나 무엇과 비교했는지 알 수 없으면 쓰지 마세요.
 - text: 쉬운 한국어 존댓말 한두 문장, 90자 이내. 기사 문장을 베끼지 말고 풀어서. 숫자를 쓴다면 그 글 본문에 적힌 그대로.
 - words: text 에도 들어 있고 글 본문에도 똑같이 적힌 핵심 낱말 2~5개(제품, 사업부, 원인 이름). "실적", "영업이익" 같은 흔한 말은 빼세요.
 - url: 그 내용이 실제로 적힌 글의 주소. outlet: 매체 이름.
@@ -209,6 +210,8 @@ def check(r, f, span, get=fetch):
     t = re.sub(r"\s+", " ", r.get("text", "")).strip()
     if not 8 <= len(t) <= 180 or BAN.search(t):
         return None, "문장 길이나 금지 표현"
+    if r.get("dir") != "none" and re.search(r"직전 ?분기|전 ?분기|지난 ?분기", t):
+        return None, "1년 전이 아니라 직전 분기와 비교한 문장"
     got = get(r.get("url", ""))
     if not got:
         return None, "링크가 열리지 않음"
@@ -226,7 +229,7 @@ def check(r, f, span, get=fetch):
         return None, "숫자가 글에 없음"
     if copied(t, page):
         return None, "기사 문장과 같음"
-    return {"dir": r.get("dir"), "t": t, "u": u, "o": (meta(h, "og:site_name") or r.get("outlet", ""))[:30], "d": d}, ""
+    return {"dir": r.get("dir"), "t": t, "u": u, "o": re.split(r"\s+[-|:]\s+", meta(h, "og:site_name") or r.get("outlet", ""))[0][:30], "d": d}, ""
 
 
 def one(f, p, log):

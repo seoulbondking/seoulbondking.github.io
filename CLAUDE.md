@@ -137,6 +137,8 @@ KOSIS 의 2020=100 표가 삭제됐다(err 21). yaml 의 `base` 가 아카이브
   해외는 한국투자증권이 상장된 한 종류의 주식만 세므로 나머지를 `EXTRA`·`TOTAL` 에 손으로 적어 둔다(알파벳 클래스 B·C, CXMT 미유통 주식 등). 해외 상장사를 추가하면 주식 종류가 여럿인지 확인할 것. 추이는 지금 주식 수로 계산한 어림값이다
 - 현황판(#board 국내, #board-us 미국): 지수, 상승·하락 종목 수, 그룹별 평균 등락률. `tools/bull_board.py`(`bull_all.py` 가 부른다)가 `docs/data/bull_board_kr.enc`·`bull_board_us.enc` 로 만들고 화면은 `docs/bullbox/board.js`.
   국내 그룹은 Bull Box 섹터 분류라 `firms.py` 를 고치면 따라온다. 미국 그룹과 종목(S&P 500, 나스닥 100, 관심 종목 550개)은 `tools/bull_us.txt` 이고, 지수 구성이 바뀌면 손으로 고친다. 미국 지수는 같은 지수를 따르는 ETF 와 등락률이 맞을 때만 쓰고, 아니면 ETF 를 대신 보여준다. 미국 자료는 KIS 키가 있는 PC 에서만 갱신된다
+- 주도주 단계(#lead): 국내 종목을 잠복·부상·주도·집중·과열·이탈로 나눈다. 판정은 `tools/bull_lead.py` 의 `stage` 하나뿐이고(`bull_all.py` 가 부른다) 가격·거래대금만 쓴다. 결과는 `docs/data/bull_lead.enc`, 기업 목록에 없는 종목의 일봉은 `bull_lead_bars.enc`, 화면은 `docs/bullbox/lead.js`.
+  기준을 고치면 `python tools/bull_lead.py --bt 폴더`(`bull_cup_bt.py` 와 같은 폴더, 30초쯤)를 다시 돌려 `lead.js` 의 `LEAD_BT` 와 설명을 함께 고친다. 자동으로 돌지 않는다
 - 추천주(#picks): 날짜가 적힌 글이고 자동 갱신되지 않는다. 원본은 프로젝트 공유 폴더 `sector-site/picks/gen.py` 이고, `sector-site/encrypt.py` 로 `docs/bullbox/picks.enc` 를 만든다. 화면은 매크로 수급과 같은 `docView`
 - 매크로 수급(#macro): 날짜가 적힌 분석 글이고 자동 갱신되지 않는다. 원본은 프로젝트 공유 폴더 `sector-site/macro/gen.py` 이고, `sector-site/encrypt.py` 로 `docs/bullbox/macro.enc` 를 만든다. 숫자는 `tools/bull_market.py`
 - 반도체 밸류체인 그림: 기업별 위치와 설명은 `docs/bullbox/chain.js` 에 있다. 반도체 기업을 추가하면 여기에도 한 줄 넣고 `node tools/bull_chain.js` 로 점검. 맞는 칸이 없는 기업(디스플레이·전자부품 등)은 넣지 않는다

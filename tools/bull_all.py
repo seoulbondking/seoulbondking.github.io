@@ -11,6 +11,7 @@
 수급: 찾은 종목만(보통 20~40개) 컵 왼쪽 고점부터의 외국인·기관 순매수를 한국투자증권 API 로 받는다. bull_flow.py 가
       부를 때만 받고, 따로 실행하면 지난번에 받아 둔 것을 쓴다.
 RS: 전 종목의 3·6·9·12개월 수익률로 상대강도 백분위를 매겨 docs/data/bull_rs.enc 로 따로 올린다(rs 참고).
+주도주 단계: tools/bull_lead.py 가 docs/data/bull_lead.enc 로 만든다.
 시가총액: 상장주식 수가 바뀐 날만 s[코드]["sh"] 에 모은다. 화면용 파일은 tools/bull_cap.py 가 만든다.
 보관: data/bull_all.json.gz, data/bull_cup_net.json (커밋 금지) → docs/data/bull_cup.enc (찾은 종목만)
 """
@@ -371,7 +372,13 @@ def run(*api):
     put(r, RS_OUT, "bull_rs_out.json")
     print(f"[ok]   bull_all: RS {r['n']}개 종목, 지수 { {k: v[0] for k, v in r['i'].items()} } ({r['last']} 종가)")
     names = json.loads(bull_flow.CODES.read_text(encoding="utf-8"))
-    out = build(arc, scan(arc), names, describe(arc))
+    desc = describe(arc)
+    try:
+        from tools import bull_lead
+        bull_lead.run(arc, idx, desc)
+    except Exception as e:
+        print(f"[fail] bull_lead: {type(e).__name__} {e}")
+    out = build(arc, scan(arc), names, desc)
     net(out, api)
     put(out, OUT, "bull_cup_out.json")
     print(f"[ok]   bull_all: {out['n']}개 종목 중 컵앤핸들 {len(out['rows'])}개, 수급 {sum('f' in x for x in out['rows'])}개 ({out['last']} 종가)")

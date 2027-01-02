@@ -133,7 +133,7 @@ KOSIS 의 2020=100 표가 삭제됐다(err 21). yaml 의 `base` 가 아카이브
   브리핑 이유는 `tools/bull_dart_brief.json`(초안)이나 PC 의 claude 명령이 쓰고, `bull_dart_brief.py` 의 `check` 가 원문을 열어 날짜·낱말·숫자를 확인한 것만 싣는다. 기준을 느슨하게 하지 말 것
 - 어떤 기업인가(기업 화면 '요약' 탭 맨 위): 소개·제품별 매출 비중. 자동 갱신되지 않는다. `tools/bull_biz.py` 가 PC 에서 공시 '사업의 내용'을 받으면, 프로젝트 공유 폴더 `biz/src/` 의 글(`t/*.txt` 국내, `fo.txt` 해외·비상장)을 고치고 `check.py`(비중을 공시 원문과 대조)·`build.py` 를 돌려 `sector-site/encrypt.py` 로 `docs/bullbox/biz.enc` 를 만든다. 확인 못 한 비중은 비워 둔다. 화면은 `docs/bullbox/biz.js`. 사진(`docs/bullbox/pics/`)은 위키미디어 공용의 자유 이용 사진만 쓰고 찍은 사람·이용 조건·원본 주소를 함께 적는다. 어느 기업에 어떤 사진을 붙일지는 `biz/src/pmap.txt`(`*` 는 그 회사 제품), 만드는 것은 `pics.py`
 - 현황판(#board 국내, #board-us 미국): 지수, 상승·하락 종목 수, 그룹별 평균 등락률. `tools/bull_board.py`(`bull_all.py` 가 부른다)가 `docs/data/bull_board_kr.enc`·`bull_board_us.enc` 로 만들고 화면은 `docs/bullbox/board.js`.
-  국내 그룹은 Bull Box 섹터 분류라 `firms.py` 를 고치면 따라온다. 미국 그룹과 종목은 `bull_board.py` 의 `GROUPS`. 미국 지수는 같은 지수를 따르는 ETF 와 등락률이 맞을 때만 쓰고, 아니면 ETF 를 대신 보여준다. 미국 자료는 KIS 키가 있는 PC 에서만 갱신된다
+  국내 그룹은 Bull Box 섹터 분류라 `firms.py` 를 고치면 따라온다. 미국 그룹과 종목(S&P 500, 나스닥 100, 관심 종목 550개)은 `tools/bull_us.txt` 이고, 지수 구성이 바뀌면 손으로 고친다. 미국 지수는 같은 지수를 따르는 ETF 와 등락률이 맞을 때만 쓰고, 아니면 ETF 를 대신 보여준다. 미국 자료는 KIS 키가 있는 PC 에서만 갱신된다
 - 추천주(#picks): 날짜가 적힌 글이고 자동 갱신되지 않는다. 원본은 프로젝트 공유 폴더 `sector-site/picks/gen.py` 이고, `sector-site/encrypt.py` 로 `docs/bullbox/picks.enc` 를 만든다. 화면은 매크로 수급과 같은 `docView`
 - 매크로 수급(#macro): 날짜가 적힌 분석 글이고 자동 갱신되지 않는다. 원본은 프로젝트 공유 폴더 `sector-site/macro/gen.py` 이고, `sector-site/encrypt.py` 로 `docs/bullbox/macro.enc` 를 만든다. 숫자는 `tools/bull_market.py`
 - 반도체 밸류체인 그림: 기업별 위치와 설명은 `docs/bullbox/chain.js` 에 있다. 반도체 기업을 추가하면 여기에도 한 줄 넣고 `node tools/bull_chain.js` 로 점검. 맞는 칸이 없는 기업(디스플레이·전자부품 등)은 넣지 않는다

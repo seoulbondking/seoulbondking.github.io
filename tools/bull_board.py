@@ -1,50 +1,39 @@
 """Bull Box 현황판(#board) 자료. bull_all.py 의 run 이 부른다. 화면은 docs/bullbox/board.js.
 
 국내 docs/data/bull_board_kr.enc  거래소 전 종목 시세(bull_all 의 arc)로 만든다. 기업 그룹은 Bull Box 섹터 분류를 화면이 붙인다.
-미국 docs/data/bull_board_us.enc  아래 GROUPS 의 종목. 한국투자증권 API 가 있어야 하고, 없으면 지난 파일을 그대로 둔다.
-      bull_price.py 가 이미 받은 종목은 보관분을 쓰고 나머지만 종목당 1회(최근 100일) 받는다.
+미국 docs/data/bull_board_us.enc  bull_us.txt 의 종목(S&P 500, 나스닥 100, 관심 종목). 한국투자증권 API 가 있어야 하고, 없으면 지난 파일을 그대로 둔다.
+      bull_price.py 가 이미 받은 종목은 보관분을 쓰고 나머지만 종목당 1회(최근 100일) 받는다. 550종목에 2분 안팎.
+      그날 종가를 이미 다 받았으면(오후 수집) 다시 받지 않는다.
 등락률은 화면이 종가로 계산한다. 2026-12-31 미국 종가 20종목을 다른 시황 자료와 대조해 모두 맞았다.
+따로 실행: python tools/bull_board.py (현황판만 새로 받는다)
 미국 지수 코드는 문서에 목록이 없어, 같은 지수를 따르는 ETF 와 하루 등락률이 맞을 때만 쓴다. 안 맞으면 ETF 를 대신 싣는다.
 """
 import json
 import statistics
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
+from pathlib import Path
 
 N = 21                                   # 20거래일 추이에 필요한 종가 수
-# 그룹: "종목코드 거래소 이름". Bull Box 에 있는 기업은 이름을 똑같이 적어야 기업 화면으로 이어진다
-GROUPS = {
-    "AI 반도체": "NVDA NAS 엔비디아|AMD NAS AMD|AVGO NAS 브로드컴|MRVL NAS 마벨|ARM NAS Arm",
-    "메모리·스토리지": "MU NAS 마이크론|SNDK NAS 샌디스크|WDC NAS 웨스턴디지털|STX NAS 씨게이트",
-    "파운드리·범용 반도체": "TSM NYS TSMC|INTC NAS 인텔|QCOM NAS 퀄컴|TXN NAS 텍사스인스트루먼트",
-    "반도체 장비": "ASML NAS ASML|AMAT NAS AMAT|LRCX NAS 램리서치|KLAC NAS KLA|TER NAS 테라다인",
-    "반도체 설계·아날로그": "SNPS NAS 시놉시스|CDNS NAS 케이던스|ADI NAS 아날로그디바이스|MCHP NAS 마이크로칩|NXPI NAS NXP|MPWR NAS 모놀리식파워|ON NAS 온세미",
-    "광통신·네트워크": "LITE NAS 루멘텀|COHR NYS 코히런트|ANET NYS 아리스타|CSCO NAS 시스코|CIEN NYS 시에나|CRDO NAS 크레도|ALAB NAS 아스테라랩스|FN NYS 패브리넷",
-    "빅테크": "AAPL NAS 애플|MSFT NAS 마이크로소프트|GOOGL NAS 알파벳|AMZN NAS 아마존|META NAS 메타|NFLX NAS 넷플릭스",
-    "AI 클라우드": "ORCL NYS 오라클|CRWV NAS 코어위브|NBIS NAS 네비우스|IREN NAS 아이렌|APLD NAS 어플라이드디지털|CORZ NAS 코어사이언티픽",
-    "소프트웨어": "PLTR NAS 팔란티어|CRM NYS 세일즈포스|NOW NYS 서비스나우|ADBE NAS 어도비|SNOW NYS 스노우플레이크|DDOG NAS 데이터독|INTU NAS 인튜이트",
-    "사이버보안": "PANW NAS 팔로알토|CRWD NAS 크라우드스트라이크|FTNT NAS 포티넷|ZS NAS 지스케일러|NET NYS 클라우드플레어|OKTA NAS 옥타|S NYS 센티넬원",
-    "양자컴퓨팅": "IONQ NYS 아이온큐|RGTI NAS 리게티|QBTS NYS 디웨이브|QUBT NAS 퀀텀컴퓨팅",
-    "전력기기·데이터센터": "GEV NYS GE버노바|ETN NYS 이튼|VRT NYS 버티브|HUBB NYS 허벨|PWR NYS 콴타서비스|NVT NYS 엔벤트|BE NYS 블룸에너지",
-    "원전·발전": "CEG NAS 컨스텔레이션|VST NYS 비스트라|TLN NAS 탈렌에너지|OKLO NYS 오클로|SMR NYS 뉴스케일|CCJ NYS 카메코",
-    "전기차·배터리": "TSLA NAS 테슬라|RIVN NAS 리비안|GM NYS GM|F NYS 포드|ALB NYS 앨버말",
-    "우주": "SPCX NAS 스페이스X|RKLB NAS 로켓랩|ASTS NAS AST스페이스모바일|LUNR NAS 인튜이티브머신스",
-    "방산·항공": "LMT NYS 록히드마틴|RTX NYS RTX|NOC NYS 노스롭그루먼|GD NYS 제너럴다이내믹스|BA NYS 보잉|GE NYS GE에어로스페이스",
-    "희토류": "MP NYS MP머티리얼즈|USAR NAS USA레어어스|CRML NAS 크리티컬메탈스",
-    "제약·바이오": "LLY NYS 일라이릴리|NVO NYS 노보노디스크|JNJ NYS 존슨앤드존슨|MRK NYS 머크|ABBV NYS 애브비|AMGN NAS 암젠|VRTX NAS 버텍스",
-    "핀테크·가상자산": "COIN NAS 코인베이스|MSTR NAS 스트래티지|HOOD NAS 로빈후드|PYPL NAS 페이팔",
-    "은행·카드": "JPM NYS JP모건|BAC NYS 뱅크오브아메리카|GS NYS 골드만삭스|V NYS 비자|MA NYS 마스터카드",
-    "에너지": "XOM NYS 엑손모빌|CVX NYS 셰브론|COP NYS 코노코필립스|SLB NYS SLB",
-    "소비·유통": "COST NAS 코스트코|WMT NAS 월마트|HD NYS 홈디포|MCD NYS 맥도날드|NKE NYS 나이키|KO NYS 코카콜라|CPNG NYS 쿠팡",
-}
 # 이름: (지수 코드 후보, 견줄 ETF, ETF 거래소)
 INDEX = {"S&P 500": (("SPX",), "SPY", "AMS"), "나스닥 종합": (("COMP",), "ONEQ", "NAS"),
          "나스닥 100": (("NDX",), "QQQ", "NAS"), "다우": ((".DJI",), "DIA", "AMS"),
          "필라델피아 반도체": (("SOX", ".SOX"), "SOXX", "NAS")}
 
 
+def groups():
+    """[(그룹, [(종목코드, 거래소, 지수, 이름), ...]), ...]"""
+    out = []
+    for line in Path(__file__).with_name("bull_us.txt").read_text(encoding="utf-8").splitlines():
+        if line.startswith("["):
+            out.append((line.strip()[1:-1], []))
+        elif line and not line.startswith("#"):
+            out[-1][1].append(tuple(line.strip().split(" ", 3)))
+    return out
+
+
 def firms():
-    return {t: (ex, n) for v in GROUPS.values() for t, ex, n in (x.split(" ", 2) for x in v.split("|"))}
+    return {t: ex for _, v in groups() for t, ex, _, _ in v}
 
 
 def kr(arc, idx, names):
@@ -79,12 +68,12 @@ def index(kis, code, last):
     return out
 
 
-def same(a, b, days):
+def same(a, b, days, loose=1):
     """지수 a 와 ETF b 의 하루 등락률이 맞는지. 배당락 하루쯤은 어긋나므로 중앙값과 마지막 날을 본다."""
     if any(d not in a or d not in b for d in days[-2:]):
         return False
     q = [abs(a[y] / a[x] - b[y] / b[x]) for x, y in zip(days, days[1:]) if all(d in s for d in (x, y) for s in (a, b))]
-    return len(q) >= 10 and statistics.median(q) < 0.0015 and q[-1] < 0.004
+    return len(q) >= 10 and statistics.median(q) < 0.0015 * loose and q[-1] < 0.004 * loose
 
 
 def us(px, idx, etf):
@@ -99,12 +88,14 @@ def us(px, idx, etf):
     I = []
     for n, (_, t, _) in INDEX.items():
         e = etf.get(t, {})
-        if idx.get(n) and same(idx[n], e, days):
+        # SOXX 는 비슷하지만 다른 반도체 지수를 따라 조금 더 어긋난다
+        if idx.get(n) and same(idx[n], e, days, 3 if t == "SOXX" else 1):
             I.append([n, at(idx[n])])
         elif len(days) > 1 and all(e.get(d) for d in days[-2:]):
-            I.append([f"{n} ETF({t})", at(e)])
+            print(f"  [warn] bull_board: {n} 지수를 {'확인하지 못해' if idx.get(n) else '받지 못해'} ETF({t})를 싣습니다")
+            I.append([f"{'반도체' if t == 'SOXX' else n} ETF({t})", at(e)])
     return {"days": days, "i": I, "want": len(firms()),
-            "g": [[g, [[n, t, ok[t]] for t, _, n in (x.split(" ", 2) for x in v.split("|")) if t in ok]] for g, v in GROUPS.items()]}
+            "g": [[g, [[n, t, ok[t], k] for t, _, k, n in v if t in ok]] for g, v in groups()]}
 
 
 def fetch_us(kis, now):
@@ -115,7 +106,7 @@ def fetch_us(kis, now):
     except (OSError, ValueError, KeyError):
         kept = {}
     have = {sym: kept[n] for n, (ex, sym) in bull_price.OVERSEAS.items() if ex in bull_price.US and kept.get(n)}
-    want = {t: ex for t, (ex, _) in firms().items()}
+    want = firms()
     want.update({t: ex for _, t, ex in INDEX.values()})
     newest = max((max(p) for p in have.values()), default="")
     px, bad = {}, []
@@ -151,6 +142,12 @@ def fetch_us(kis, now):
     return us(px, idx, etf) if len(px) >= 20 else None
 
 
+def stamp(now):
+    """이 값이 같으면 다시 받을 것이 없다: 미국 기준일과 종목 파일의 내용."""
+    from tools import bull_price
+    return bull_price.closed("US", now) + bull_price.digest(groups())
+
+
 def run(arc, idx, kis, now):
     from tools import bull_all, bull_flow
     data = bull_all.ROOT / "docs" / "data"
@@ -159,11 +156,28 @@ def run(arc, idx, kis, now):
     print(f"[ok]   bull_board: 국내 {len(k['c'])}개 기업 ({k['days'][-1]}), 상승·하락·보합 {k['br']}")
     if not kis:
         return
+    mark, last = bull_all.ARCHIVE.with_name("bull_board_us_last.txt"), stamp(now)
+    if mark.exists() and mark.read_text() == last and (data / "bull_board_us.enc").exists():
+        print("[ok]   bull_board: 미국은 오늘 이미 받았습니다")
+        return
     u = fetch_us(kis, now)
     if not u:
         print("  [warn] bull_board: 미국 시세를 거의 받지 못해 지난 자료를 그대로 둡니다")
         return
     bull_all.put(u, data / "bull_board_us.enc", "bull_board_us_out.json")
     n = len({f[1] for _, v in u["g"] for f in v})
+    if n >= u["want"] * 0.98 and len(u["i"]) == len(INDEX):
+        mark.write_text(last)
     print(f"[ok]   bull_board: 미국 {n}/{u['want']}개 종목 ({u['days'][-1]}), 지수 "
           + ", ".join(f"{a} {(v[-1] / v[-2] - 1) * 100:+.2f}%" for a, v in u["i"] if v[-1] and v[-2]))
+
+
+if __name__ == "__main__":
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from fetch import load_dotenv
+    from tools import bull_all, bull_flow
+    load_dotenv()
+    t = datetime.now(bull_all.KST)
+    a = bull_all.refresh(t)
+    run(a, bull_all.indices(a["days"]), bull_flow.Kis(), t)

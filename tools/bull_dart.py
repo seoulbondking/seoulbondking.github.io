@@ -192,22 +192,61 @@ def statement(api, corp, p, fs):
     return {"no": j["list"][0].get("rcept_no", ""), "rows": [{k: r.get(k) for k in FIELDS} for r in rows], "bs": bs}
 
 
-def caps(now):
-    """(종가 날짜, {종목코드 앞 다섯 자리: 시가총액}). 우선주까지 더한다. 우선주는 보통주와 앞 다섯 자리가 같다."""
-    for k in range(12):
-        d = f"{now - timedelta(days=k):%Y-%m-%d}"
-        r = requests.get(LISTING.format(d), timeout=30)
-        if r.status_code == 404:
-            continue
-        r.raise_for_status()
-        out = {}
-        for x in csv.DictReader(io.StringIO(r.content.decode("utf-8-sig"))):
-            m = re.sub(r"\D", "", x["Marcap"] or "")
-            if m and x["Market"].startswith("KOS"):
-                out[x["Code"][:5]] = out.get(x["Code"][:5], 0) + int(m)
-        if len(out) > 2000:                              # 휴장일 파일은 시가총액이 비어 있다
-            return d, out
-    raise ValueError("시가총액 파일을 찾지 못함")
+def listing(day):
+    """{종목코드: (종가, 상장주식 수, 시가총액)}. 그날 파일이 없거나 휴장일이라 값이 비었으면 None."""
+    r = requests.get(LISTING.format(day), timeout=30)
+    if r.status_code == 404:
+        return None
+    r.raise_for_status()
+    out = {}
+    for x in csv.DictReader(io.StringIO(r.content.decode("utf-8-sig"))):
+        v = [re.sub(r"[^\d.]", "", x[k] or "") for k in ("Close", "Stocks", "Marcap")]
+        if all(v) and x["Market"].startswith("KOS"):
+            out[x["Code"]] = tuple(float(i) for i in v)
+    return out if len(out) > 2000 else None
+
+
+class Caps:
+    """시가총액과, 분기 말 뒤에 주식 수가 어떻게 바뀌었는지. 수정주가는 bull_all.py 보관분에서 읽는다."""
+    def __init__(self, now):
+        try:
+            try:
+                from tools import bull_all
+            except ImportError:
+                import bull_all
+            arc = bull_all.load(bull_all.ARCHIVE)
+            self.days, self.adj = arc["days"], {c: [b[3] for b in e["p"]] for c, e in arc["s"].items()}
+        except (OSError, ValueError, EOFError, KeyError):
+            self.days, self.adj = [], {}                 # 보관분이 없으면 주식 수 확인만 건너뛴다
+        last = datetime.strptime(self.days[-1], "%Y-%m-%d") if self.days else now
+        for k in range(12):
+            self.day = f"{last - timedelta(days=k):%Y-%m-%d}"
+            self.now = listing(self.day)
+            if self.now:
+                break
+        else:
+            raise ValueError("시가총액 파일을 찾지 못함")
+        self.old = {}
+
+    def at(self, c, p):
+        """(시가총액, 이유, 알림). 우선주까지 더한다. 우선주는 보통주와 앞 다섯 자리가 같다."""
+        cap = int(sum(v[2] for k, v in self.now.items() if k[:5] == c[:5]))
+        end = f"{p[:4]}-{('03-31', '06-30', '09-30', '12-31')[int(p[5]) - 1]}"
+        i = sum(d <= end for d in self.days) - 1
+        if i < 0 or c not in self.adj or c not in self.now:
+            return cap, "", ""
+        if end not in self.old:
+            self.old[end] = listing(self.days[i]) or {}
+        back = i - len(self.days)                        # 늦게 상장한 종목은 목록이 짧아 뒤에서부터 센다
+        if c not in self.old[end] or len(self.adj[c]) < -back:
+            return cap, "", ""
+        was, f = self.old[end][c], self.adj[c][back] / self.old[end][c][0]
+        grow = self.now[c][1] / was[1]                   # 주식 수가 몇 배가 됐나. f 는 권리락 등으로 조정된 주가 비율
+        if f < 0.9 and grow * f < 0.9:
+            return None, "무상증자 등으로 주가는 조정됐지만 새 주식이 아직 상장되지 않아 시가총액을 구할 수 없습니다", ""
+        if grow * f > 1.05 or (grow < 0.95 and abs(f - 1) < 0.05):
+            return cap, "", f"{p[:4]}년 {p[5]}분기 말 뒤에 상장주식 수가 {was[1] / 1e4:,.0f}만 주에서 {self.now[c][1] / 1e4:,.0f}만 주로 바뀌었습니다. 그사이 늘거나 준 자본은 반영되지 않아 PBR이 실제와 다를 수 있습니다"
+        return cap, "", ""
 
 
 def prices(code, today):
@@ -467,6 +506,20 @@ def part(rows, field, mine, other):
     return find(mine, lambda n: "지배" in n and "비지배" not in n), find(other, lambda n: "비지배" in n)
 
 
+def owned(rows, field):
+    """지배주주 몫을 계속영업과 중단영업 두 줄로 나눠 적은 보고서면 둘을 더한다. 아니면 None."""
+    v = {}
+    for r in rows:
+        n, t, x = clean(r["account_nm"]), tail(r), won(r[field])
+        if x is None or "비지배" in n or "Noncontrolling" in t or "포괄" in n or "Comprehensive" in t:
+            continue
+        if "지배" in n or "OwnersOfParent" in t:
+            k = "c" if "계속" in n or "Continuing" in t else "d" if "중단" in n or "Discontinued" in t else ""
+            if k:
+                v.setdefault(k, x)
+    return v["c"] + v["d"] if len(v) == 2 else None
+
+
 def owner(rows, field, solo):
     """지배주주 순이익. solo 는 비지배 지분이 없는 회사라 순이익 전체가 곧 지배주주 몫인지."""
     if not rows:
@@ -475,6 +528,10 @@ def owner(rows, field, solo):
     if solo:
         return net
     a, b = part(rows, field, "ProfitLossAttributableToOwnersOfParent", "ProfitLossAttributableToNoncontrollingInterests")
+    if not any(tail(r) == "ProfitLossAttributableToOwnersOfParent" and won(r[field]) is not None for r in rows):
+        two = owned(rows, field)
+        if two is not None:
+            return two
     if None not in (net, b):
         return net - b if a is None or abs(a + b - net) <= max(2_000_000, abs(net) // 1000) else None
     return a
@@ -486,14 +543,14 @@ def equity(bs):
     if total is None:
         total = next((won(r["thstrm_amount"]) for r in bs if clean(r["account_nm"]) == "자본총계"), None)
     a, b = part(bs, "thstrm_amount", "EquityAttributableToOwnersOfParent", "NoncontrollingInterests")
-    if total is not None and not b:
+    if total is not None and abs(b or 0) <= abs(total) / 10000:       # 비지배 지분이 없거나 사실상 0
         return total, True
     if total is not None and (a is None or abs(a + b - total) <= max(2_000_000, abs(total) // 1000)):
         return total - b, False
     return None, False
 
 
-def worth(a, cap, day):
+def worth(a, cap, day, gone="", tell=""):
     """PER·PBR 재료. 시가총액은 우선주까지, 이익은 최근 네 분기 지배주주 순이익, 자본은 가장 최근 보고서의 지배주주 몫."""
     raw, p = a["raw"], a["last"]
     eq, solo = equity((raw.get(p) or {}).get("bs") or [])
@@ -516,7 +573,8 @@ def worth(a, cap, day):
                 ni = c[0]
     if ni is None and not why:
         why = "최근 네 분기의 지배주주 순이익을 모두 찾지 못했습니다"
-    return {"d": day, "cap": cap, "q": p, "ni": ni, "eq": eq, **({"why": why} if why else {})}
+    return {"d": day, "cap": cap, "q": p, "ni": ni, "eq": eq,
+            **{k: v for k, v in (("why", why), ("gone", gone), ("tell", tell)) if v}}
 
 
 # ---------- 실행 ----------
@@ -628,9 +686,9 @@ def run(args=()):
     if stop:
         bad.append("중단: " + stop[0])
     try:
-        day, cap = caps(now)
+        cap = Caps(now)
     except (requests.RequestException, ValueError, KeyError) as e:
-        day, cap = "", {}
+        cap = None
         bad.insert(0, f"시가총액: {type(e).__name__} (PER·PBR 을 비움)")
     out, book = [], []
     for c, n in firms.items():
@@ -649,7 +707,7 @@ def run(args=()):
                     "q": qs, "v": {k: [rows[p][0][k] for p in qs] for k in ITEMS},
                     "note": {p: rows[p][1] for p in qs if rows[p][1]}, "ann": {p: a["ann"][p] for p in qs if p in a["ann"]},
                     "no": {p: a["raw"][p]["no"] for p in qs if a["raw"].get(p, {}).get("no")}, "px": a["px"],
-                    **({"val": worth(a, cap[c[:5]], day)} if c[:5] in cap else {})})
+                    **({"val": worth(a, *(lambda m: (m[0], cap.day, *m[1:]))(cap.at(c, a["last"])))} if cap and c in cap.now else {})})
     with open(CSV, "w", newline="", encoding="utf-8-sig") as f:
         w = csv.writer(f)
         w.writerow(["종목코드", "기업", "분기", *(NAMES[k] + "(원)" for k in ITEMS), "잠정실적 발표일", "비고"])
@@ -689,10 +747,10 @@ def run(args=()):
             print(f"  [warn] bull_dart 브리핑: {type(e).__name__} {e}")
     hole = [f["n"] for f in out if None in [f["v"][k][-1] for k in ("rev", "op", "pre", "net")]]
     V = [(f["n"], f.get("val") or {}) for f in out]
-    no = [n for n, v in V if v.get("ni") is None or v.get("eq") is None]
+    no = [n for n, v in V if None in (v.get("ni"), v.get("eq"), v.get("cap"))]
     if "--table" in args:
         for n, v in V:
-            x = lambda k: f"{v['cap'] / v[k]:.2f}" if v.get(k) else "-"
+            x = lambda k: f"{v['cap'] / v[k]:.2f}" if v.get(k) and v["cap"] else "-"
             print(f"{n}: PER {x('ni')} PBR {x('eq')}", {k: round(z / 1e8) if k in ("cap", "ni", "eq") and z else z for k, z in v.items()})
     split = sum(f["v"]["cogs"][-1] is None and f["v"]["opex"][-1] is None for f in out)
     print(f"[ok]   bull_dart: {len(out)}/{len(firms)}개 기업, {min(f['q'][0] for f in out)}~{max(f['q'][-1] for f in out)}"

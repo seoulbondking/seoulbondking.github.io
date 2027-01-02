@@ -56,8 +56,8 @@ window.dartView=(root,D,f,H)=>{
  const z=f.val,vc=el('section','card vl');
  if(z){const times=x=>(x<10?x.toFixed(2):x<1000?x.toFixed(1):Math.round(x).toLocaleString())+'배',vh=el('div','hd'),vg=el('div','vg');
   vh.append(el('h3','','주가 수준'),el('span','nt',z.d.replaceAll('-','.')+' 종가 기준'));
-  for(const [n,v,s] of [['PER',!has(z.ni)?'–':z.ni<=0?'적자':times(z.cap/z.ni),has(z.ni)?'최근 네 분기 순이익 '+amt(z.ni):z.why],['PBR',!has(z.eq)?'–':z.eq<=0?'자본잠식':times(z.cap/z.eq),has(z.eq)?'자본 '+amt(z.eq):'자본을 찾지 못했습니다'],['시가총액',amt(z.cap),'우선주 포함']]){const b=el('div');b.append(el('h4','',n),el('span','big',v),el('p','',s));vg.append(b)}
-  vc.append(vh,vg,el('p','nt','PER은 시가총액을 최근 네 분기('+lab(f.q[f.q.indexOf(z.q)-3])+'~'+lab(z.q)+') 순이익으로, PBR은 '+lab(z.q)+' 말 자본으로 나눈 값입니다. 순이익과 자본은 '+(f.ofs?'별도 재무제표 기준입니다.':'지배주주 몫입니다.')+' 증권사 자료와는 주식 수를 세는 법이 달라 조금 다를 수 있습니다.'))}
+  for(const [n,v,s] of [['PER',!has(z.ni)||!has(z.cap)?'–':z.ni<=0?'적자':times(z.cap/z.ni),has(z.ni)?'최근 네 분기 순이익 '+amt(z.ni):z.why],['PBR',!has(z.eq)||!has(z.cap)?'–':z.eq<=0?'자본잠식':times(z.cap/z.eq),has(z.eq)?'자본 '+amt(z.eq):'자본을 찾지 못했습니다'],['시가총액',amt(z.cap),has(z.cap)?'우선주 포함':z.gone]]){const b=el('div');b.append(el('h4','',n),el('span','big',v),el('p','',s));vg.append(b)}
+  vc.append(vh,vg,el('p','nt','PER은 시가총액을 최근 네 분기('+lab(f.q[f.q.indexOf(z.q)-3])+'~'+lab(z.q)+') 순이익으로, PBR은 '+lab(z.q)+' 말 자본으로 나눈 값입니다. 순이익과 자본은 '+(f.ofs?'별도 재무제표 기준입니다.':'지배주주 몫입니다.')+' 우선주는 실제 가격으로 더하고 자사주는 빼지 않아 증권사 자료와 조금 다를 수 있습니다.'),...(z.tell?[el('p','nt',z.tell+'.')]:[]))}
  /* 트렌드 */
  const tr=el('section','card tr'),hd=el('div','hd'),key=el('div','k'),ch=el('div','ch'),pk=el('div','pick');pk.setAttribute('role','group');pk.setAttribute('aria-label','그래프에 겹칠 지표');
  const avail=Object.keys(NM).filter(k=>f.v[k].some(has));let M=st.m.filter(k=>avail.includes(k));if(!M.length)M=['op'];

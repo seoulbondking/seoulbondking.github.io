@@ -263,11 +263,11 @@ def scan(arc):
 
 
 def build(arc, found, names, desc=None):
-    """화면용 꾸러미. 차트에 필요한 구간(왼쪽 고점 85일 전부터)만 넣는다."""
+    """화면용 꾸러미. 차트에 필요한 구간(왼쪽 고점 85일 전부터, 상세 화면용으로 적어도 1년)만 넣는다."""
     out, days = [], arc["days"]
     for x in found:
         e, p = arc["s"][x["code"]], x["p"]
-        a = max(0, p["l"] - 85)
+        a = max(0, min(p["l"] - 85, len(e["p"]) - 260))
         bars, ds = e["p"][a:], days[len(days) - len(e["p"]) + a:]
         for k in ("l", "b", "r", "e", "t"):
             if k in p:

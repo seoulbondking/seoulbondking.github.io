@@ -8,15 +8,19 @@ bull_flow.py 가 맨 끝에 부른다. 따로 돌릴 때:
 
 .env 에 DART_API_KEY 가 필요하다. 없으면 조용히 건너뛴다. 키를 채팅이나 저장소에 적지 말 것.
 
-기업: tools/bull_dart.json     {종목코드: 이름}. 한 줄 추가하면 다음 수집 때 받는다
+기업: tools/bull_codes.json    Bull Box 의 국내 상장사 전부. 처음 한 번은 10분쯤, 다음부터는 2~3분
+      tools/bull_dart.json     {종목코드: 이름} 관심 기업. 목록 맨 위에 나오고 브리핑을 자동으로 쓴다
 결과: docs/data/bull_dart.enc  Bull Box 비밀번호로만 열린다
 보관: data/bull_dart.csv       분기별 숫자(원). data/bull_* 는 커밋하지 않는다
       data/bull_dart_raw.json  보고서별 손익계산서 원자료, data/bull_dart_brief.json 브리핑
 
 숫자 규칙
-- 연결 재무제표만. 모든 값은 그 분기 석 달치다.
+- 연결 재무제표. 자회사가 없어 연결을 내지 않는 회사만 별도 재무제표를 쓰고 화면에 '별도 기준'이라고 적는다. 모든 값은 그 분기 석 달치다.
 - 1~3분기는 보고서의 석 달 값. 이듬해 같은 분기 보고서에 실린 지난해 값이 있으면 그것을 쓴다(고친 숫자).
 - 4분기 = 1년 전체 - 9월까지 누적. 둘 다 가장 나중 보고서에 적힌 값.
+  한쪽만 나중에 고쳤으면(사업 분할·중단사업 등) 둘 다 처음 공시한 값을 쓴다. 섞으면 삼성바이오로직스
+  2024Q4 매출이 1.26조 대신 2,063억이 되는 식으로 크게 틀린다 (2027-01-02, 51개 분기에서 확인).
+- 영업이익 위의 비용 줄이 여럿이면(연구개발비·대손상각비 등) 판관비에 더하고, 더한 줄을 화면에 적는다.
 - 매출 - 비용 = 영업이익이 안 맞으면 비용 칸을 비우고 이유를 적는다.
 """
 import csv
@@ -26,9 +30,12 @@ import json
 import os
 import re
 import sys
+import threading
 import time
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+from itertools import combinations
 from pathlib import Path
 from xml.etree import ElementTree
 
@@ -40,6 +47,7 @@ KST = timezone(timedelta(hours=9))
 DATA = ROOT / "data"
 FIRMS = ROOT / "tools" / "bull_dart.json"
 RAW = DATA / "bull_dart_raw.json"
+CODES = ROOT / "tools" / "bull_codes.json"
 CSV = DATA / "bull_dart.csv"
 MARK = DATA / "bull_dart_out.json"
 OUT = ROOT / "docs" / "data" / "bull_dart.enc"
@@ -52,6 +60,10 @@ NAMES = {"rev": "매출", "cogs": "매출원가", "sga": "판관비", "opex": "�
 
 class DartError(RuntimeError):
     pass
+
+
+class DartStop(DartError):
+    """키나 하루 한도 문제라 더 불러도 소용없는 오류."""
 
 
 def qstr(y, q):
@@ -74,13 +86,21 @@ def won(x):
 class Dart:
     def __init__(self):
         self.key = os.environ["DART_API_KEY"].strip()
-        self.s = requests.Session()
+        self.local = threading.local()
+        self.lock = threading.Lock()
+        self.next = 0.0
 
     def get(self, path, **p):
         """오류 문구에 주소를 넣지 않는다. 주소에 인증키가 들어 있다."""
+        if not hasattr(self.local, "s"):
+            self.local.s = requests.Session()
         for n in range(4):
+            with self.lock:                              # 1분에 1,000번을 넘기면 차단될 수 있어 600번쯤으로 맞춘다
+                t = max(time.time(), self.next)
+                self.next = t + 0.1
+            time.sleep(max(0, t - time.time()))
             try:
-                r = self.s.get(API + path, params={"crtfc_key": self.key, **p}, timeout=60)
+                r = self.local.s.get(API + path, params={"crtfc_key": self.key, **p}, timeout=60)
                 r.raise_for_status()
                 return r
             except requests.RequestException as e:
@@ -92,6 +112,8 @@ class Dart:
         j = self.get(path, **p).json()
         if j.get("status") == "013":                     # 조회된 자료 없음
             return None
+        if j.get("status") in ("010", "011", "012", "020", "800", "901"):
+            raise DartStop(f"DART {j.get('status')} {j.get('message')}")
         if j.get("status") != "000":
             raise DartError(f"DART {path}: {j.get('status')} {j.get('message')}")
         return j
@@ -125,6 +147,8 @@ class Dart:
 def reports(filed):
     """{분기: 가장 나중에 낸 접수번호}. 정정 보고서도 포함한다."""
     out = {}
+    if any("사업보고서" in f["report_nm"] and re.search(r"\(\d{4}\.(?!12)\d{2}\)", f["report_nm"]) for f in filed):
+        raise DartError("12월 결산이 아니어서 분기를 맞출 수 없습니다")
     for f in filed:
         m = re.search(r"(분기|반기|사업)보고서\s*\((\d{4})\.(\d{2})\)", f["report_nm"])
         if m and m[3] in ("03", "06", "09", "12"):
@@ -152,8 +176,8 @@ FIELDS = ("sj_div", "account_id", "account_nm", "ord", "thstrm_amount", "thstrm_
           "frmtrm_amount", "frmtrm_q_amount", "frmtrm_add_amount")
 
 
-def statement(api, corp, p):
-    j = api.json("fnlttSinglAcntAll.json", corp_code=corp, bsns_year=p[:4], reprt_code=REPRT[int(p[5])], fs_div="CFS")
+def statement(api, corp, p, fs):
+    j = api.json("fnlttSinglAcntAll.json", corp_code=corp, bsns_year=p[:4], reprt_code=REPRT[int(p[5])], fs_div=fs)
     if not j:
         return None
     cur = {r.get("currency") for r in j["list"]} - {None, "", "KRW"}
@@ -193,8 +217,10 @@ WANT = {   # 표준 계정 이름이 먼저, 없으면 한글 이름
 }
 
 
-def pick(rows, k):
+def pick(rows, k, field):
+    """값이 적힌 줄만 본다. 제목만 있고 금액이 빈 줄을 먼저 두는 회사가 있다."""
     ids, name = WANT[k]
+    rows = [r for r in rows if won(r[field]) is not None]
     for r in rows:
         if re.split(r"[_:]", r["account_id"] or "")[-1] in ids:
             return r
@@ -204,38 +230,71 @@ def pick(rows, k):
     return None
 
 
+SIDE = re.compile(r"연구|개발비|대손|손상|판매비|관리비|물류|운반|서비스비|광고|기타영업|기타수익|기타비용|기타이익|기타손실|지분법|관계기업|보증|로열티|수출|영업외비용을제외|매출원가를제외한")
+
+
+def side(rows, field, used, gap, tol):
+    """차이(gap)를 정확히 메우는 비용 줄들 [이름...]. 줄 순서는 손익계산서 순서가 아닐 수 있어 쓰지 않는다."""
+    c = []
+    for r in rows:
+        n, v = clean(r["account_nm"]), won(r[field])
+        if v and SIDE.search(n) and not any(r is u for u in used):
+            # 수익·이익 줄은 비용을 줄인다. '손익' 줄은 부호가 이미 이익 기준이다
+            c.append((n, -v if re.search(r"수익|이익|손익", n) else abs(v)))
+    for k in range(1, 5):
+        for g in combinations(c[:14], k):
+            if abs(sum(v for _, v in g) - gap) <= tol:
+                return [n for n, _ in g]
+    return None
+
+
 def col(rows, field):
     """한 보고서의 한 칸(field)에서 항목별 금액과, 비용을 나눌 수 없을 때의 이유를 뽑는다."""
-    at = {k: pick(rows, k) for k in WANT}
+    at = {k: pick(rows, k, field) for k in WANT}
     v = {k: won(r[field]) if r else None for k, r in at.items()}
+    if v["net"] is None:
+        # 순이익 합계 줄이 없는 회사: 계속영업 + 중단영업, 또는 지배 + 비지배
+        part = {re.split(r"[_:]", r["account_id"] or "")[-1]: won(r[field]) for r in rows}
+        for x, y in (("ProfitLossFromContinuingOperations", "ProfitLossFromDiscontinuedOperations"),
+                     ("ProfitLossAttributableToOwnersOfParent", "ProfitLossAttributableToNoncontrollingInterests")):
+            if part.get(x) is not None and part.get(y) is not None:
+                v["net"] = part[x] + part[y]
+                break
     o = {k: v[k] for k in ("rev", "op", "pre", "net")}
-    o.update(cogs=None, sga=None, opex=None, why="")
-    rev, op, cogs = v["rev"], v["op"], v["cogs"]
+    o.update(cogs=None, sga=None, opex=None, why="", add=[])
+    rev, op = v["rev"], v["op"]
     if rev is None or op is None:
         return o
     tol = max(2_000_000, abs(rev) // 1_000_000)          # 반올림 차이만 허용
-    if cogs is not None:
-        cogs = abs(cogs)
-        sga = None if v["sga"] is None else abs(v["sga"])
-        if sga is None or abs(rev - cogs - sga - op) > tol:
-            # 판매비·관리비·연구개발비처럼 나눠 적는 회사: 매출총이익과 영업이익 사이의 줄을 더한다
-            a, b = at["gp"] or at["cogs"], at["op"]
-            mid = rows[rows.index(a) + 1:rows.index(b)] if rows.index(a) < rows.index(b) else []
-            parts = [won(r[field]) for r in mid]
-            s = sum(x for x in parts if x is not None)
-            if parts and abs(rev - cogs - s - op) <= tol:
-                sga = s
-        if sga is not None and abs(rev - cogs - sga - op) <= tol:
-            o.update(cogs=cogs, sga=sga)
-        else:
-            o["why"] = "매출에서 매출원가와 판관비를 빼도 영업이익과 맞지 않아 두 칸을 비웠습니다"
-    elif v["opex"] is not None and abs(rev - abs(v["opex"]) - op) <= tol:
-        o["opex"] = abs(v["opex"])
-    elif v["opex"] is not None:
-        o["why"] = "매출에서 영업비용을 빼도 영업이익과 맞지 않아 비웠습니다"
+    cogs, sga, opex = (None if v[k] is None else abs(v[k]) for k in ("cogs", "sga", "opex"))
+    used = [r for r in at.values() if r]
+    left = rev - op                                      # 영업비용 전체
+    if opex is not None and cogs is None and abs(left - opex) <= tol:
+        o["opex"] = opex
+    elif cogs is not None and abs(left - cogs) <= tol:
+        o["opex"] = cogs                                 # '매출원가' 줄이 사실은 영업비용 전체
     else:
-        o["why"] = "공시에 매출원가와 영업비용 합계 줄이 없어 비웠습니다"
+        base = left - (cogs or 0)                        # 판관비가 되어야 할 금액
+        add = [] if sga is not None and abs(base - sga) <= tol else None
+        if add is None and sga is not None:
+            add = side(rows, field, used, base - sga, tol)
+            add = add and ["판매비와관리비"] + add
+        if add is None:
+            add = side(rows, field, used, base, tol)
+        if add is None:
+            o["why"] = ("매출에서 매출원가와 판관비를 빼도 영업이익과 맞지 않아 두 칸을 비웠습니다" if cogs is not None
+                        else "매출에서 영업비용을 빼도 영업이익과 맞지 않아 비웠습니다")
+        elif cogs is None:
+            o["opex"] = base
+        else:
+            o.update(cogs=cogs, sga=base, add=add if len(add) > 1 else [])
     return o
+
+
+def moved(a, b):
+    """두 보고서의 같은 기간 값이 달라졌는지. 반올림·사소한 정정은 무시한다."""
+    return any(a[k] is not None and b[k] is not None and abs(a[k] - b[k]) > max(1e8, abs(a[k]) * 0.001)
+               for k in ("rev", "op", "pre", "net"))
 
 
 def rep(raw, p):
@@ -257,40 +316,59 @@ def quarter(raw, p):
             for k in ("rev", "pre", "net"):
                 b[k] = a[k] if b[k] is None else b[k]
             if b["cogs"] is None and b["opex"] is None and all(a[k] == b[k] for k in ("rev", "op")):
-                b.update({k: a[k] for k in ("cogs", "sga", "opex", "why")})
+                b.update({k: a[k] for k in ("cogs", "sga", "opex", "why", "add")})
         return b or a, a
 
     if q < 4:
         # 반기·3분기 보고서의 석 달 칸에 누적을 적은 회사가 있으면 앞 분기까지의 누적을 뺀다
         v, first = latest(own, nxt, ("thstrm_amount",), ("frmtrm_q_amount",) if q > 1 else ("frmtrm_q_amount", "frmtrm_add_amount", "frmtrm_amount"))
         if not v:
-            return blank, ["DART에서 연결 손익계산서를 받지 못했습니다"] if p in raw else ["보고서가 아직 없습니다"]
+            return blank, ["DART에 손익계산서 자료가 없습니다"] if p in raw else ["이 분기 보고서가 없습니다"]
         if q > 1 and own:
+            same = lambda x, y: x["op"] is not None and x["op"] == y["op"] and x["rev"] == y["rev"]
             a, c = col(own, "thstrm_amount"), col(own, "thstrm_add_amount")
-            if c["rev"] is not None and a["rev"] == c["rev"]:
-                return blank, ["보고서에 석 달 값이 없고 누적만 있어 비웠습니다"]
-            if c["rev"] is not None:
+            if same(a, c):
+                # 석 달 칸에 누적을 적은 보고서: 앞 분기까지의 누적을 뺀다
+                before = col(rep(raw, qstr(y, q - 1)), "thstrm_add_amount" if q > 2 else "thstrm_amount")
+                if before["op"] is None:
+                    return blank, ["보고서에 석 달 값이 없고 누적만 있어 비웠습니다"]
+                v = {**c, **{k: c[k] - before[k] if None not in (c[k], before[k]) else None for k in ITEMS}}
+                if v["opex"] is None and None in (v["cogs"], v["sga"]):
+                    v.update(cogs=None, sga=None)
+                first = v
+                note.append("보고서에 누적만 있어 앞 분기까지의 누적을 빼서 구했습니다")
+            elif same(v, c):
+                v = a                                    # 이듬해 보고서가 지난해 칸에 누적을 적었다
+            elif c["rev"] is not None:
                 parts = [col(rep(raw, qstr(y, i)), "thstrm_amount")["rev"] for i in range(1, q + 1)]
                 if None not in parts and abs(sum(parts) - c["rev"]) > abs(c["rev"]) * 0.001:
                     note.append(f"분기 매출을 더한 값이 보고서의 누적과 {abs(sum(parts) - c['rev']) / 1e8:,.0f}억원 다릅니다(앞 분기를 나중에 고친 경우)")
         out, why = {k: v[k] for k in ITEMS}, v["why"]
+        add = v["add"]
     else:
         # 누적 칸이 빈 보고서가 있으면 석 달 값을 누적으로 잘못 쓰지 않도록 비운다
         fy, first = latest(own, nxt, ("thstrm_amount",), ("frmtrm_amount",))
         nine, nine0 = latest(rep(raw, qstr(y, 3)), rep(raw, qstr(y + 1, 3)), ("thstrm_add_amount",), ("frmtrm_add_amount",))
         if not fy or not nine:
-            return blank, ["사업보고서가 아직 없습니다" if not own else "1년 전체나 9월까지 누적이 없어 4분기를 구하지 못했습니다"]
+            return blank, ["이 해 사업보고서가 없습니다" if not own else "1년 전체나 9월까지 누적이 없어 4분기를 구하지 못했습니다"]
+        both = first and nine0
+        if both and moved(fy, first) != moved(nine, nine0):
+            fy, nine = first, nine0
+            note.append("1년 전체와 9월 누적 중 한쪽만 나중에 고쳐져서, 둘 다 처음 공시한 값으로 구했습니다")
+        elif not both and (nxt or rep(raw, qstr(y + 1, 3))) and bool(first) != bool(nine0):
+            note.append("처음 보고서가 하나 없어 고친 값과 섞였을 수 있습니다")
+        add = fy["add"] or nine["add"]
         out = {k: fy[k] - nine[k] if fy[k] is not None and nine[k] is not None else None for k in ITEMS}
         why = fy["why"] or nine["why"]
         if why or (out["opex"] is None and (out["cogs"] is None or out["sga"] is None)):
             out.update(cogs=None, sga=None, opex=None)
             why = why or "1년 전체와 9월 누적의 비용 구분이 달라 비웠습니다"
-        if not nxt and nine0 and None not in (nine["op"], nine0["op"]) and abs(nine["op"] - nine0["op"]) > abs(nine["op"]) * 0.001:
-            note.append("9월까지 누적은 이듬해에 고친 값이고 1년 전체는 고치기 전 값이라, 4분기가 실제와 다를 수 있습니다")
     if first and q < 4 and first["op"] is not None and out["op"] is not None and abs(first["op"] - out["op"]) > abs(out["op"]) * 0.001:
         note.append(f"회사가 이듬해에 고친 숫자입니다(처음 영업이익 {first['op'] / 1e8:,.0f}억원)")
     if why:
         note.append(why)
+    elif add and out["sga"] is not None:
+        note.append("판관비는 " + ", ".join(add) + " 줄을 더한 값입니다")
     gone = [NAMES[k] for k in ("rev", "op", "pre", "net") if out[k] is None]
     if gone:
         note.append("공시에서 찾지 못한 칸: " + ", ".join(gone))
@@ -321,16 +399,25 @@ def update(api, code, arc, now):
         raise DartError("정기보고서 목록이 비어 있습니다")
     last = max(have)
     a["last"] = last
-    need = [p for p in sorted(have) if p >= qadd(last, -NQ - 3)]
-    for p in need:
+    if not a.get("fs") or a["fs"] == "OFS" and (a["raw"].get(last) or {}).get("seen") != have[last]:
+        # 연결을 내는 회사인지는 가장 최근 보고서로 정한다. 한 회사 안에서 연결과 별도를 섞지 않는다
+        fs = next((x for x in ("CFS", "OFS") if statement(api, a["corp"], last, x)), None)
+        if not fs:
+            raise DartError("DART에 재무제표 자료가 없습니다")
+        if a.get("fs") not in (None, fs):
+            a["raw"] = {}
+        a["fs"] = fs
+    for p in [p for p in sorted(have) if p >= qadd(last, -NQ - 3)]:
         if (a["raw"].get(p) or {}).get("seen") == have[p]:
             continue
-        s = statement(api, a["corp"], p)
+        s = statement(api, a["corp"], p, a["fs"])
         # 공시 직후에는 숫자 자료가 아직 없거나 옛 접수번호일 수 있다 → seen 을 적지 않아 다음에 다시 받는다
+        # 1년 넘은 보고서는 더 바뀌지 않으므로 없으면 없는 것으로 둔다
+        old = p < qadd(last, -4)
         if s:
-            a["raw"][p] = {**s, "seen": have[p] if s["no"] >= have[p] else ""}
+            a["raw"][p] = {**s, "seen": have[p] if old or s["no"] >= have[p] else ""}
         elif p not in a["raw"]:
-            a["raw"][p] = {"no": "", "rows": [], "seen": ""}
+            a["raw"][p] = {"no": "", "rows": [], "seen": have[p] if old else ""}
     a["ann"] = announced(api.filings(a["corp"], "I", since))
 
 
@@ -352,7 +439,9 @@ def run(args=()):
     except ImportError:
         from bull_flow import seal
         import bull_dart_brief as brief
-    firms = json.loads(FIRMS.read_text(encoding="utf-8"))
+    pin = json.loads(FIRMS.read_text(encoding="utf-8"))
+    box = json.loads(CODES.read_text(encoding="utf-8"))
+    firms = {**pin, **{c: n for c, n in box.items() if c not in pin}}
     now = datetime.now(KST)
     arc = {} if "--full" in args else load(RAW, {})
     api, bad = Dart(), []
@@ -360,46 +449,79 @@ def run(args=()):
     if new:
         for c, corp in api.corps(set(new)).items():
             arc[c] = {"corp": corp, "raw": {}, "ann": {}, "px": []}
-    out, book = [], []
-    for c, n in firms.items():
+    lock, stop, done = threading.Lock(), [], [0]
+
+    def one(c):
+        n = firms[c]
         if c not in arc:
-            bad.append(f"{n}: DART 회사 목록에 없는 종목코드")
-            continue
-        try:
-            update(api, c, arc, now)
-        except DartError as e:
-            bad.append(f"{n}: {e}")
+            return bad.append(f"{n}: DART 회사 목록에 없는 종목코드")
+        if not stop:
+            try:
+                update(api, c, arc, now)
+            except DartStop as e:
+                stop.append(str(e))
+            except DartError as e:
+                bad.append(f"{n}: {e}")
+            except Exception as e:                       # 한 회사의 이상한 자료가 나머지를 막지 않게
+                bad.append(f"{n}: {type(e).__name__}")
         try:
             px = prices(c, now)
-            if len(px) < 50:
-                raise ValueError(f"{len(px)}주뿐")
+            if len(px) < 4:
+                raise ValueError
             arc[c]["px"] = px
         except (requests.RequestException, ValueError) as e:
             bad.append(f"{n} 주가: {type(e).__name__}")
-        a = arc[c]
-        if not a.get("last"):
+        with lock:
+            done[0] += 1
+            if done[0] % 40 == 0:
+                print(f"  bull_dart {done[0]}/{len(firms)}")
+
+    with ThreadPoolExecutor(4) as ex:
+        for i in range(0, len(firms), 40):               # 처음 받을 때 끊겨도 40개 단위로 남는다
+            list(ex.map(one, list(firms)[i:i + 40]))
+            save(RAW, arc)
+    if stop:
+        bad.append("중단: " + stop[0])
+    out, book = [], []
+    for c, n in firms.items():
+        a = arc.get(c, {})
+        if not a.get("last") or not a["raw"]:
             continue
         qs = [qadd(a["last"], i - NQ + 1) for i in range(NQ)]
         rows = {p: quarter(a["raw"], p) for p in qs}
+        if not any(rows[p][0]["op"] is not None for p in qs):
+            bad.append(f"{n}: 영업이익 줄을 찾지 못해 뺐습니다")
+            continue
         if "--table" in args:
             table(n, qs, rows)
         book += [[c, n, p, *("" if rows[p][0][k] is None else rows[p][0][k] for k in ITEMS), a["ann"].get(p, [""])[0], "; ".join(rows[p][1])] for p in qs]
-        out.append({"c": c, "n": n, "q": qs, "v": {k: [rows[p][0][k] for p in qs] for k in ITEMS},
+        out.append({"c": c, "n": n, **({"pin": 1} if c in pin else {}), **({"ofs": 1} if a.get("fs") == "OFS" else {}),
+                    "q": qs, "v": {k: [rows[p][0][k] for p in qs] for k in ITEMS},
                     "note": {p: rows[p][1] for p in qs if rows[p][1]}, "ann": {p: a["ann"][p] for p in qs if p in a["ann"]},
                     "no": {p: a["raw"][p]["no"] for p in qs if a["raw"].get(p, {}).get("no")}, "px": a["px"]})
-    save(RAW, arc)
     with open(CSV, "w", newline="", encoding="utf-8-sig") as f:
         w = csv.writer(f)
         w.writerow(["종목코드", "기업", "분기", *(NAMES[k] + "(원)" for k in ITEMS), "잠정실적 발표일", "비고"])
         w.writerows(book)
-    for b in bad:
+    for b in bad[:25] if "--table" not in args else bad:
         print("  [warn] bull_dart " + b)
+    if len(bad) > 25 and "--table" not in args:
+        print(f"  [warn] bull_dart 그 밖에 {len(bad) - 25}건")
     if not out:
         raise DartError("받은 기업이 없습니다")
 
     def put():
         """내용이 같으면 다시 잠그지 않는다 (잠글 때마다 다른 파일이 되어 커밋이 생긴다)."""
-        o = {"firms": out, "brief": brief.published(out)}
+        # 주가 날짜는 회사마다 거의 같아 한 줄로 모은다
+        days = sorted({d for f in out for d, _ in f["px"]})
+        at = {d: i for i, d in enumerate(days)}
+
+        def line(px):
+            v = [None] * len(days)
+            for d, x in px:
+                v[at[d]] = int(x) if x == int(x) else x
+            return v
+        o = {"days": days, "firms": [{**f, "px": line(f["px"])} for f in out], "brief": brief.published(out)}
         h = hashlib.sha256(json.dumps(o, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
         if OUT.exists() and load(MARK, "") == h:
             return False
@@ -414,9 +536,11 @@ def run(args=()):
                 wrote = put() or wrote
         except Exception as e:
             print(f"  [warn] bull_dart 브리핑: {type(e).__name__} {e}")
-    hole = sum(x is None for f in out for k in ("rev", "op", "pre", "net") for x in f["v"][k])
+    hole = [f["n"] for f in out if None in [f["v"][k][-1] for k in ("rev", "op", "pre", "net")]]
+    split = sum(f["v"]["cogs"][-1] is None and f["v"]["opex"][-1] is None for f in out)
     print(f"[ok]   bull_dart: {len(out)}/{len(firms)}개 기업, {min(f['q'][0] for f in out)}~{max(f['q'][-1] for f in out)}"
-          + (f", 빈칸 {hole}개" if hole else "") + ("" if wrote else ", 새 값 없음"))
+          + f", 별도 기준 {sum('ofs' in f for f in out)}개, 비용을 못 나눈 곳 {split}개"
+          + (f", 최근 분기에 빈칸 있는 곳 {len(hole)}개 {hole[:8]}" if hole else "") + ("" if wrote else ", 새 값 없음"))
     return True
 
 

@@ -5,6 +5,9 @@ __pycache__/
 node_modules/
 # 인포맥스 원본 엑셀(13MB+) — 수집 결과 JSON만 커밋하면 되므로 제외
 data/*.xlsx
+# 인포맥스 원본은 공개 저장소에 올리지 않는다 — PC 에만 둔다 (tools/ism_from_infomax.py, tools/update_infomax.py 가 읽고 쓴다)
+*인포맥스*.xlsx
+data/_backup/
 tools/update.log
 tools/fetch.out
 

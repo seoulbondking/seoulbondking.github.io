@@ -19,7 +19,7 @@ function boardView(K,sectors,known,{el,sv,btn,card}){
    if(many){const b=btn(all?'접기':'전체 '+f.length+'종목',()=>{draw(!all);w.querySelector('.lk').focus()},'lk');b.setAttribute('aria-expanded',!!all);w.append(b)}};
   draw(false);return d};
  const sec=(t,x,L)=>{const c=card('','mt'),h=el('h3','',t),g=el('div','bgs');if(x)h.append(el('small','',x));g.append(...L.map(box));c.append(h,g);return c};
- const top=card(),ix=el('div','bi'),I=us?K.i:Object.entries(K.i);
+ const top=card(),ix=el('div','bix'),I=us?K.i:Object.entries(K.i);
  top.append(el('p','lead',(us?'미국 정규장 ':'국내 정규장 ')+day(D.at(-1))+' 종가'));
  for(const [n,a] of I){const v=boardDay(a);if(v==null)continue;const d=el('div');d.append(el('span','',n),el('b','',n.includes('ETF')?'$'+a.at(-1).toFixed(2):a.at(-1).toLocaleString('ko-KR',{minimumFractionDigits:2,maximumFractionDigits:2})),num(v));ix.append(d)}
  if(ix.children.length)top.append(ix);

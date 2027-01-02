@@ -335,7 +335,13 @@ def run(*api):
     from tools import bull_flow
     now = datetime.now(KST)
     arc = refresh(now)
-    r = rs(arc, indices(arc["days"]))
+    idx = indices(arc["days"])
+    try:                                 # 현황판이 실패해도 RS·컵앤핸들은 올라간다
+        from tools import bull_board
+        bull_board.run(arc, idx, api[0] if api else None, now)
+    except Exception as e:
+        print(f"[fail] bull_board: {type(e).__name__} {e}")
+    r = rs(arc, idx)
     put(r, RS_OUT, "bull_rs_out.json")
     print(f"[ok]   bull_all: RS {r['n']}개 종목, 지수 { {k: v[0] for k, v in r['i'].items()} } ({r['last']} 종가)")
     names = json.loads(bull_flow.CODES.read_text(encoding="utf-8"))

@@ -127,6 +127,7 @@ KOSIS 의 2020=100 표가 삭제됐다(err 21). yaml 의 `base` 가 아카이브
 - 실적 전망(#earn, 기업 화면 '실적' 탭 아래쪽의 '실적과 전망'): 텔레그램에 올라온 증권사 보고서 PDF 표·요약 글·실적 공시 알림을 프로젝트 공유 폴더 `earnings/earn.py` 가 읽어 `docs/bullbox/earn.enc` 로 만든다. 위 갱신에 함께 돌고, 잘못 읽은 숫자는 `earnings/manual.json` 에 적어 고친다
 - 기업 화면의 '실적' 탭(#co=이름&fin): `tools/bull_dart.py` 가 전자공시 API 로 `tools/bull_codes.json` 의 기업 전부(관심 기업은 `tools/bull_dart.json`)를 받아 `docs/data/bull_dart.enc` 로 만든다(`bull_flow.py` 맨 끝에서 부른다, `.env` 의 `DART_API_KEY`). 숫자 대조는 `--table --nobrief`. 화면은 `docs/bullbox/dart.js`.
   4분기는 1년 전체에서 9월 누적을 뺀 값이다. 지난해 숫자는 이듬해 보고서에 실린 고친 값을 쓰되, 1년 전체와 9월 누적 중 한쪽만 고쳐졌으면 `fourth()` 가 같은 기준끼리 고르고, 가릴 수 없으면 비운다(섞으면 크게 틀린다). 매출에서 비용을 뺀 값이 영업이익과 안 맞으면 비용 칸을 비운다
+  PER·PBR 은 `worth()`: 시가총액(우선주 포함, 자사주 안 뺌, FinanceData 종목표) ÷ 최근 네 분기 지배주주 순이익·최근 보고서의 지배주주 자본(신종자본증권 포함). 못 구하면 비운다. 권리락 뒤 새 주식이 상장되기 전에는 시가총액이 작게 나오므로 `Caps.at` 이 가려내 비운다
   기업 목록에 없는 회사는 탭을 열 수 없다. 관심 기업을 늘리려면 `firms.py` 와 `tools/bull_codes.json` 에도 있어야 한다
   브리핑 이유는 `tools/bull_dart_brief.json`(초안)이나 PC 의 claude 명령이 쓰고, `bull_dart_brief.py` 의 `check` 가 원문을 열어 날짜·낱말·숫자를 확인한 것만 싣는다. 기준을 느슨하게 하지 말 것
 - 추천주(#picks): 날짜가 적힌 글이고 자동 갱신되지 않는다. 원본은 프로젝트 공유 폴더 `sector-site/picks/gen.py` 이고, `sector-site/encrypt.py` 로 `docs/bullbox/picks.enc` 를 만든다. 화면은 매크로 수급과 같은 `docView`

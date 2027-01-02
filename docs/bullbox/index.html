@@ -670,6 +670,13 @@ function bzWeeks(x,N){
 function bzPosts(r,B,N){
  const P=r.p.map(i=>B.posts[i]).filter(p=>p.w<N),m=el('div','msgs'),act=el('div','act');let k=0;
  const add=()=>{m.append(...P.slice(k,k+=10).map(p=>msg(p,true)));act.replaceChildren();if(P.length>k)act.append(btn('10건 더 보기 (남은 '+(P.length-k)+'건)',add))};add();return[m,act]}
+/* 주별 언급 수와 그 글. open 이면 글을 펼쳐 두고, 아니면 눌러서 본다 */
+function bzCard(r,B,open){
+ const x=bzStat(r,B),m=card('텔레그램 언급','mt'),sum=(a,z)=>x.wk.slice(a,z).reduce((a,b)=>a+b,0),w=bzWeeks(x,4);w.classList.add('big');
+ m.append(el('p','','최근 4주 '+sum(0,4)+'건, 그 앞 4주 '+sum(4,8)+'건입니다.'),w,el('p','stat','최근 8주의 주별 언급 수이고 오른쪽이 최근 7일입니다. 공개 채널 글만 셌습니다('+when(B.to)+'까지).'));
+ if(open)m.append(...bzPosts(r,B,8));else{const a=el('div','act');a.append(btn('글 '+sum(0,8)+'건 보기',()=>a.replaceWith(...bzPosts(r,B,8))));m.append(a)}return m}
+/* 기업 화면용. 순위에 없는 기업(8주에 2건 미만, 해외)은 칸이 없다 */
+const bzSlot=n=>{const d=el('div');bzFile().then(B=>{const r=B&&B.rows.find(r=>bzName(r)===n);if(r)d.replaceWith(bzCard(r,B));else d.remove()});return d};
 /* 순위에서 상세로 들어갔을 때만 있는 값[종목, 화면에서의 세로 위치] */
 let bzAt=null;
 const bzBack=()=>{if(!bzAt)return[];const d=el('div','act back');d.append(btn('← 많이 언급된 종목으로',()=>{location.hash='buzz'}));return[d]};
@@ -684,14 +691,13 @@ function stock(n){
  Promise.all([bzFile(),barFile()]).then(([B,Q])=>{if(location.hash!==at)return;
   if(!B){v.replaceChildren(el('p','stat','종목 자료를 불러오지 못했습니다. 새로고침해 주세요.'));return}
   const r=B.rows.find(r=>r.n===n),k=r&&bzName(r);if(!r){location.replace('#market');return}if(k){location.replace('#co='+encodeURIComponent(k));return}
-  const x=bzStat(r,B),s=Q&&Q[0].s[r.code],p=s?(s[0]?Q[1].s[r.code].concat(s[1]):s[1]):[],D=Q?Q[0].days:[],A=p.slice(-D.length).map((b,i,a)=>({d:D[D.length-a.length+i],o:b[0],h:b[1],l:b[2],c:b[3],v:b[4]})),d=Q&&Q[0].d[r.code]||['',''];
-  const c=card('어떤 기업인가'),m=card('텔레그램 언급','mt'),sum=(a,z)=>x.wk.slice(a,z).reduce((a,b)=>a+b,0),w=bzWeeks(x,4),act=el('p','stat');w.classList.add('big');
+  const s=Q&&Q[0].s[r.code],p=s?(s[0]?Q[1].s[r.code].concat(s[1]):s[1]):[],D=Q?Q[0].days:[],A=p.slice(-D.length).map((b,i,a)=>({d:D[D.length-a.length+i],o:b[0],h:b[1],l:b[2],c:b[3],v:b[4]})),d=Q&&Q[0].d[r.code]||['',''];
+  const c=card('어떤 기업인가'),act=el('p','stat');
   if(d[1])c.append(el('p','lead','주요 제품: '+d[1]));
   c.append(el('p','',[r.m+' '+r.code,'시가총액 '+eok(r.cap).slice(1),d[0]&&'업종 '+d[0]].filter(Boolean).join(', ')));
   act.append('업종과 주요 제품은 거래소 상장법인 목록에 적힌 그대로입니다. 아직 Bull Box 기업 목록에 없는 종목이라 외국인·기관 수급과 분기 실적은 나오지 않습니다. ',link('https://finance.naver.com/item/main.naver?code='+r.code,'네이버 증권에서 보기 ↗'));c.append(act);
-  m.append(el('p','','최근 4주 '+sum(0,4)+'건, 그 앞 4주 '+sum(4,8)+'건입니다.'),w,el('p','stat','최근 8주의 주별 언급 수이고 오른쪽이 최근 7일입니다. 공개 채널 글만 셌습니다('+when(B.to)+'까지).'),...bzPosts(r,B,8));
   const pr=A.length?priceCard(n,{code:r.code,A}):null;if(pr)pr.classList.add('mt');
-  v.replaceChildren(...bzBack(),c,...(pr?[pr]:[]),earnCard(n),m)})}
+  v.replaceChildren(...bzBack(),c,...(pr?[pr]:[]),earnCard(n),bzCard(r,B,true))})}
 /* 실적 전망(earnings/earn.py 가 만든 earn.enc). 금액은 억원, 목표주가는 원. y 의 열쇠는 2027(연간) 또는 4Q26(분기) */
 let EN,enTab='rep',enBy='d',enMax=30;
 const enFile=()=>EN||(EN=(PK?get('earn.enc').then(e=>open2(e,'bullbox')):get('earn.json')).catch(()=>{EN=null;return null}));
@@ -793,7 +799,7 @@ function firm(n,fin){
  const c=card();c.append(el('p','lead',F.b),el('p','stat','분류: '+hits.map(([a,b])=>a.name+' > '+b.t).join(', ')));
  for(const x of S.sectors)for(const t of x.topics)if(t.g.includes(F.i)){const e=topic(t);e.firstChild.textContent=x.name+', '+t.tag;c.append(e)}
  const back=el('div','act');back.append(btn(s.name+' 기업 목록으로',()=>{mode='co';location.hash=s.id}));c.append(back);
- v.replaceChildren(...bzBack(),...[bizSlot(n),chainCard(n),priceCard(n),flowCard(n)].filter(Boolean),c,feed(n+' 메시지',p=>(p.g||[]).includes(F.i),'',true))}
+ v.replaceChildren(...bzBack(),...[bizSlot(n),chainCard(n),priceCard(n),flowCard(n)].filter(Boolean),bzSlot(n),c,feed(n+' 메시지',p=>(p.g||[]).includes(F.i),'',true))}
 function sector(id){
  const s=S.sectors.find(x=>x.id===id)||S.sectors[0],v=$('view');cur=s.id;mark(s.id);$('ttl').textContent=s.name;$('mode').hidden=false;modes(s);
  if(mode==='co'){v.replaceChildren(...firms(s));return}

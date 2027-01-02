@@ -6,7 +6,7 @@
 const CSS=`
 .bi .what{font-size:15.5px;line-height:1.65;max-width:46em}.bi .in{display:grid;gap:18px 28px;margin-top:14px}.bi .in.ph{grid-template-columns:minmax(0,1fr) 300px}
 .bi h4{font-size:13.5px;color:var(--head);margin-bottom:2px}.bi h4 small{font-weight:400;color:var(--mute);font-size:12.5px;margin-left:8px}
-.bi .pr1 li{display:grid;grid-template-columns:minmax(0,1fr) 4.2em;gap:0 12px;padding:9px 0;border-top:1px solid var(--line)}.bi .pr1 b{font-size:14.5px}.bi .pr1 small{display:block;color:var(--mute);font-size:13px;line-height:1.5}
+.bi .pr1 li{display:grid;grid-template-columns:minmax(0,1fr) 5em;gap:0 12px;padding:9px 0;border-top:1px solid var(--line)}.bi .pr1 b{font-size:14.5px}.bi .pr1 small{display:block;color:var(--mute);font-size:13px;line-height:1.5}
 .bi .pr1 .num{font-size:14.5px}.bi .pr1 .no{color:var(--mute);font-weight:400;font-size:12.5px}.bi .pr1 .t{grid-column:1/-1;height:6px;margin-top:5px;border-radius:3px;background:var(--soft)}.bi .pr1 .t i{display:block;height:6px;border-radius:3px;background:var(--act);min-width:2px}
 .bi .pics{display:grid;gap:12px;align-content:start}.bi figure{margin:0}.bi figure img{display:block;width:100%;aspect-ratio:3/2;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:10px}
 .bi figcaption{font-size:13px;line-height:1.45;margin-top:5px}.bi figcaption small{display:block;color:var(--mute);font-size:12px}.bi figcaption small a{color:inherit}

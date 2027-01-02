@@ -21,6 +21,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
@@ -140,7 +141,8 @@ def public(u):
 
 def fetch(u):
     """(마지막 주소, HTML). 열리지 않으면 None."""
-    for _ in range(5):
+    hops = fails = 0
+    while hops < 5 and fails < 3:                        # 잠깐 안 열리는 일이 있어 세 번까지 (2027-01-02 한국경제)
         if not public(u):
             return None
         try:
@@ -148,8 +150,13 @@ def fetch(u):
                 "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
                 "Accept-Language": "ko-KR,ko;q=0.9"})
         except requests.RequestException:
-            return None
+            r = None
+        if r is None or r.status_code >= 500 or r.status_code == 429:
+            fails += 1
+            time.sleep(2 * fails)
+            continue
         if r.is_redirect:
+            hops += 1
             u = urljoin(u, r.headers["Location"])
             continue
         if r.status_code != 200 or "html" not in r.headers.get("Content-Type", "html"):
@@ -195,6 +202,7 @@ def dated(h, text):
         return None
 
 
+DEAD = "링크가 열리지 않음"
 NUM = re.compile(r"\d[\d,]*(?:\.\d+)?")
 squash = lambda t: re.sub(r"\s+", "", t).lower()
 nums = lambda t: {x.replace(",", "") for x in NUM.findall(t)}
@@ -214,7 +222,7 @@ def check(r, f, span, get=fetch):
         return None, "1년 전이 아니라 직전 분기와 비교한 문장"
     got = get(r.get("url", ""))
     if not got:
-        return None, "링크가 열리지 않음"
+        return None, DEAD
     u, h = got
     page, flat = body(h), squash(body(h))
     if f["n"].lower() not in flat and not (f["n"] == "NAVER" and "네이버" in flat):
@@ -247,11 +255,12 @@ def one(f, p, log):
             R.append(g)
         elif why:
             drop.append(why)
-    nx, _ = check(o["next"], f, span)
+    nx, why = check(o["next"], f, span)
+    miss = DEAD in drop + [why]
     log(f"  브리핑 {f['n']} {p}: 이유 {len(R)}개" + (f", 확인하지 못해 뺀 것 {len(drop)}개 ({', '.join(drop)})" if drop else ""))
     if not R and old.get("r") and old.get("no") == no:
         return False                                     # 이미 있던 브리핑을 빈 것으로 덮지 않는다
-    mine[p] = {"no": no, "day": day, "n": old.get("n", 0) + 1 if old.get("no") == no else 1, "h": mark, "r": R, "next": nx}
+    mine[p] = {"no": no, "day": day, "n": old.get("n", 0) + 1 if old.get("no") == no else 1, "h": mark, "miss": miss, "r": R, "next": nx}
     save(s)
     return bool(R)
 
@@ -260,6 +269,8 @@ def due(f, p):
     b = load().get(f["c"], {}).get(p)
     if not b or b["no"] != f["no"].get(p, "") or draft(f["c"], p)[1] not in ("", b.get("h", "")):
         return True
+    if b.get("miss") and draft(f["c"], p)[0] and b["n"] < TRIES:
+        return True                                      # 링크가 안 열려 빠진 것이 있으면 다음 수집 때 다시 본다
     return not b["r"] and b["n"] < TRIES and b["day"] != f"{datetime.now(KST):%Y-%m-%d}"
 
 
